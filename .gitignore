@@ -1,0 +1,10 @@
+.DS_Store
+.build
+Packages/whisper.cpp/build-apple
+Packages/whisper.cpp/build-ios-device
+Packages/whisper.cpp/build-ios-sim
+Packages/whisper.cpp/build-macos
+Packages/whisper.cpp/build-tvos-device
+Packages/whisper.cpp/build-tvos-sim
+Packages/whisper.cpp/build-visionos
+Packages/whisper.cpp/build-visionos-sim

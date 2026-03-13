@@ -1,0 +1,75 @@
+import Carbon
+import Foundation
+
+final class GlobalHotKeyController {
+    private var eventHandlerRef: EventHandlerRef?
+    private var hotKeyRef: EventHotKeyRef?
+
+    var onPress: (@MainActor () -> Void)?
+    var onRelease: (@MainActor () -> Void)?
+
+    func registerDefaultHotKey() {
+        unregister()
+
+        var eventTypes = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+        ]
+
+        let status = InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, userData in
+                guard let userData, let event else {
+                    return noErr
+                }
+
+                let controller = Unmanaged<GlobalHotKeyController>.fromOpaque(userData).takeUnretainedValue()
+                let kind = GetEventKind(event)
+
+                Task { @MainActor in
+                    if kind == UInt32(kEventHotKeyPressed) {
+                        controller.onPress?()
+                    } else if kind == UInt32(kEventHotKeyReleased) {
+                        controller.onRelease?()
+                    }
+                }
+
+                return noErr
+            },
+            UInt32(eventTypes.count),
+            &eventTypes,
+            Unmanaged.passUnretained(self).toOpaque(),
+            &eventHandlerRef
+        )
+
+        guard status == noErr else {
+            return
+        }
+
+        var hotKeyID = EventHotKeyID(signature: OSType(0x43485543), id: 1) // "CHUC"
+        RegisterEventHotKey(
+            UInt32(kVK_Space),
+            UInt32(cmdKey | shiftKey),
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
+    }
+
+    func unregister() {
+        if let hotKeyRef {
+            UnregisterEventHotKey(hotKeyRef)
+            self.hotKeyRef = nil
+        }
+
+        if let eventHandlerRef {
+            RemoveEventHandler(eventHandlerRef)
+            self.eventHandlerRef = nil
+        }
+    }
+
+    deinit {
+        unregister()
+    }
+}

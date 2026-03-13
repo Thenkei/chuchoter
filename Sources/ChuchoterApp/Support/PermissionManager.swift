@@ -1,0 +1,34 @@
+import ApplicationServices
+import AVFoundation
+import Foundation
+
+@MainActor
+final class PermissionManager: ObservableObject {
+    @Published private(set) var microphoneAuthorized = false
+    @Published private(set) var accessibilityAuthorized = false
+
+    init() {
+        refresh()
+    }
+
+    func refresh() {
+        microphoneAuthorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        accessibilityAuthorized = AXIsProcessTrusted()
+    }
+
+    func requestMicrophoneAccess() async -> Bool {
+        let granted = await withCheckedContinuation { continuation in
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                continuation.resume(returning: granted)
+            }
+        }
+        refresh()
+        return granted
+    }
+
+    func requestAccessibilityAccess() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        refresh()
+    }
+}
