@@ -29,4 +29,48 @@ final class AppVisualsTests: XCTestCase {
         XCTAssertEqual(appearance.assetName, AppVisualAssetName.statusIcon)
         XCTAssertEqual(appearance.tintRole, .downloading)
     }
+
+    func testHUDOverlayStyleUsesGlassWhenAvailableAndTransparencyIsAllowed() {
+        let style = HUDOverlayStyleResolver.resolve(
+            osMajorVersion: 26,
+            reduceTransparency: false,
+            reduceMotion: false
+        )
+
+        XCTAssertEqual(style.surfaceKind, .glass)
+        XCTAssertTrue(style.animateScale)
+    }
+
+    func testHUDOverlayStyleUsesOpaqueFallbackWhenTransparencyIsReduced() {
+        let style = HUDOverlayStyleResolver.resolve(
+            osMajorVersion: 26,
+            reduceTransparency: true,
+            reduceMotion: false
+        )
+
+        XCTAssertEqual(style.surfaceKind, .opaque)
+        XCTAssertTrue(style.animateScale)
+    }
+
+    func testHUDOverlayStyleUsesMaterialFallbackBeforeMacOS26() {
+        let style = HUDOverlayStyleResolver.resolve(
+            osMajorVersion: 14,
+            reduceTransparency: false,
+            reduceMotion: false
+        )
+
+        XCTAssertEqual(style.surfaceKind, .material)
+        XCTAssertTrue(style.animateScale)
+    }
+
+    func testHUDOverlayStyleDisablesScaleAnimationWhenMotionIsReduced() {
+        let style = HUDOverlayStyleResolver.resolve(
+            osMajorVersion: 26,
+            reduceTransparency: false,
+            reduceMotion: true
+        )
+
+        XCTAssertEqual(style.surfaceKind, .glass)
+        XCTAssertFalse(style.animateScale)
+    }
 }

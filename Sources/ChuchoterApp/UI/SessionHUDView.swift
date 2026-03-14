@@ -31,11 +31,21 @@ struct SessionHUDView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .frame(width: 260)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct ToastHUDView: View {
+    let message: String
+
+    var body: some View {
+        Text(message)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
     }
 }
