@@ -227,7 +227,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         await coordinator.startRecording()
         coordinator.stopRecording(shouldInjectResult: true)
 
-        XCTAssertEqual(hud.messages.last, "No speech detected")
+        XCTAssertEqual(hud.feedbackEvents.last, .noSpeechDetected)
         XCTAssertTrue(clipboard.injectedTexts.isEmpty)
     }
 
@@ -271,7 +271,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         XCTAssertEqual(clipboard.injectedTexts.count, 1)
         XCTAssertEqual(clipboard.injectedTexts.first?.text, "menu bar result")
         XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
-        XCTAssertEqual(hud.messages.last, "Transcript inserted")
+        XCTAssertEqual(hud.feedbackEvents.last, .insertedAtCursor)
     }
 
     @MainActor
@@ -317,7 +317,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         XCTAssertEqual(clipboard.injectedTexts.count, 1)
         XCTAssertEqual(clipboard.injectedTexts.first?.text, "hotkey result")
         XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
-        XCTAssertEqual(hud.messages.last, "Transcript inserted")
+        XCTAssertEqual(hud.feedbackEvents.last, .insertedAtCursor)
     }
 
     @MainActor
@@ -361,7 +361,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
 
         XCTAssertEqual(clipboard.injectedTexts.count, 1)
         XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
-        XCTAssertEqual(hud.messages.last, "Transcript copied")
+        XCTAssertEqual(hud.feedbackEvents.last, .copiedToClipboard)
     }
 
     @MainActor
@@ -741,12 +741,12 @@ private final class FakeClipboardInjector: ClipboardInjecting {
 
 @MainActor
 private final class FakeHUDPresenter: HUDPresenting {
-    private(set) var messages: [String] = []
+    private(set) var feedbackEvents: [HUDFeedback] = []
     private(set) var sessionStates: [SessionHUDState] = []
     private(set) var hideSessionHUDCallCount = 0
 
-    func show(message: String) {
-        messages.append(message)
+    func show(feedback: HUDFeedback) {
+        feedbackEvents.append(feedback)
     }
 
     func showSessionHUD(state: SessionHUDState) {

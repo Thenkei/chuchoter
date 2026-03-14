@@ -36,16 +36,32 @@ struct SessionHUDView: View {
 }
 
 struct ToastHUDView: View {
-    let message: String
+    let feedback: HUDFeedback
 
     var body: some View {
-        Text(message)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(.primary)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+        HStack(spacing: 10) {
+            Image(systemName: feedback.symbolName)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .frame(width: 18, height: 18)
+
+            Text(feedback.title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var iconColor: Color {
+        switch feedback.tone {
+        case .success:
+            return Color.green
+        case .neutral:
+            return Color.secondary
+        case .warning:
+            return Color.orange
+        }
     }
 }

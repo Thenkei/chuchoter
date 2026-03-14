@@ -5,6 +5,10 @@ import SwiftUI
 
 @MainActor
 final class HUDOverlayController: HUDPresenting {
+    private static let toastMinimumWidth: CGFloat = 164
+    private static let toastMaximumWidth: CGFloat = 300
+    private static let toastHeight: CGFloat = 44
+
     private let workspace: NSWorkspace
     private let toastPanel: NSPanel
     private let toastHostingView: NSHostingView<ToastHUDView>
@@ -25,14 +29,14 @@ final class HUDOverlayController: HUDPresenting {
             reduceMotion: workspace.accessibilityDisplayShouldReduceMotion
         )
         self.toastPanel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 90),
+            contentRect: NSRect(x: 0, y: 0, width: 220, height: Self.toastHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        self.toastHostingView = NSHostingView(rootView: ToastHUDView(message: ""))
+        self.toastHostingView = NSHostingView(rootView: ToastHUDView(feedback: .copiedToClipboard))
         self.toastChromeView = HUDOverlayChromeView(
-            frame: NSRect(origin: .zero, size: NSSize(width: 340, height: 90)),
+            frame: NSRect(origin: .zero, size: NSSize(width: 220, height: Self.toastHeight)),
             role: .toast,
             style: overlayStyle,
             hostedContentView: toastHostingView
@@ -61,16 +65,18 @@ final class HUDOverlayController: HUDPresenting {
         observeAccessibilityDisplayOptions()
     }
 
-    func show(message: String) {
+    func show(feedback: HUDFeedback) {
         dismissToastTask?.cancel()
         refreshOverlayStyleIfNeeded()
 
-        toastHostingView.rootView = ToastHUDView(message: message)
+        toastHostingView.rootView = ToastHUDView(feedback: feedback)
+        toastChromeView.apply(feedbackTone: feedback.tone)
+        resizeToastPanel(for: feedback)
         position(panel: toastPanel, topOffset: 140)
         present(panel: toastPanel, chromeView: toastChromeView)
 
         dismissToastTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: feedback.dismissDuration)
             guard let self else {
                 return
             }
@@ -112,6 +118,27 @@ final class HUDOverlayController: HUDPresenting {
                 self?.refreshOverlayStyleIfNeeded()
             }
         }
+    }
+
+    private func resizeToastPanel(for feedback: HUDFeedback) {
+        toastHostingView.layoutSubtreeIfNeeded()
+
+        let fittingSize = toastHostingView.fittingSize
+        let titleWidth = toastTextWidth(for: feedback.title)
+        let width = min(
+            max(max(fittingSize.width, titleWidth), Self.toastMinimumWidth),
+            Self.toastMaximumWidth
+        )
+
+        toastPanel.setContentSize(NSSize(width: width, height: Self.toastHeight))
+    }
+
+    private func toastTextWidth(for title: String) -> CGFloat {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
+        ]
+        let measuredWidth = NSString(string: title).size(withAttributes: attributes).width
+        return ceil(measuredWidth + 58)
     }
 
     private func refreshOverlayStyleIfNeeded() {
@@ -247,28 +274,79 @@ private enum HUDOverlayChromeRole {
     case session
 
     func strokeColor(borderOpacity: CGFloat) -> NSColor {
-        NSColor.white.withAlphaComponent(borderOpacity)
+        NSColor.white.withAlphaComponent(resolvedBorderOpacity(baseOpacity: borderOpacity))
     }
 
-    func tintColor(for surfaceKind: HUDOverlaySurfaceKind) -> NSColor? {
+    func tintColor(for surfaceKind: HUDOverlaySurfaceKind, feedbackTone: HUDFeedbackTone?) -> NSColor? {
         guard surfaceKind == .glass else {
             return nil
         }
 
         switch self {
         case .toast:
-            return NSColor.windowBackgroundColor.withAlphaComponent(0.18)
+            switch feedbackTone {
+            case .success:
+                return NSColor.systemGreen.withAlphaComponent(0.07)
+            case .warning:
+                return NSColor.systemOrange.withAlphaComponent(0.08)
+            case .neutral, .none:
+                return NSColor.windowBackgroundColor.withAlphaComponent(0.14)
+            }
         case .session:
             return NSColor.controlAccentColor.withAlphaComponent(0.08)
         }
     }
 
-    func opaqueFillColor() -> NSColor {
+    func opaqueFillColor(feedbackTone: HUDFeedbackTone?) -> NSColor {
         switch self {
         case .toast:
-            return NSColor.windowBackgroundColor.blended(withFraction: 0.18, of: .black) ?? .windowBackgroundColor
+            let base = NSColor.windowBackgroundColor.blended(withFraction: 0.18, of: .black) ?? .windowBackgroundColor
+            switch feedbackTone {
+            case .success:
+                return base.blended(withFraction: 0.1, of: .systemGreen) ?? base
+            case .warning:
+                return base.blended(withFraction: 0.12, of: .systemOrange) ?? base
+            case .neutral, .none:
+                return base
+            }
         case .session:
             return NSColor.controlBackgroundColor.blended(withFraction: 0.08, of: .windowBackgroundColor) ?? .controlBackgroundColor
+        }
+    }
+
+    func cornerRadius(baseRadius: CGFloat) -> CGFloat {
+        switch self {
+        case .toast:
+            return baseRadius - 4
+        case .session:
+            return baseRadius
+        }
+    }
+
+    func shadowOpacity(baseOpacity: Float) -> Float {
+        switch self {
+        case .toast:
+            return baseOpacity * 0.68
+        case .session:
+            return baseOpacity
+        }
+    }
+
+    func shadowRadius(baseRadius: CGFloat) -> CGFloat {
+        switch self {
+        case .toast:
+            return baseRadius * 0.82
+        case .session:
+            return baseRadius
+        }
+    }
+
+    private func resolvedBorderOpacity(baseOpacity: CGFloat) -> CGFloat {
+        switch self {
+        case .toast:
+            return baseOpacity * 0.82
+        case .session:
+            return baseOpacity
         }
     }
 }
@@ -278,10 +356,50 @@ private struct HUDOverlaySurfaceConfiguration {
     let contentContainer: NSView
 }
 
+private final class HUDOverlayStrokeView: NSView {
+    private let cornerRadius: CGFloat
+    private let strokeColor: NSColor
+    private let strokeWidth: CGFloat
+
+    init(frame: NSRect, cornerRadius: CGFloat, strokeColor: NSColor, strokeWidth: CGFloat = 1) {
+        self.cornerRadius = cornerRadius
+        self.strokeColor = strokeColor
+        self.strokeWidth = strokeWidth
+        super.init(frame: frame)
+        translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override var isOpaque: Bool {
+        false
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+
+        let inset = strokeWidth / 2
+        let strokeBounds = bounds.insetBy(dx: inset, dy: inset)
+        let strokeRadius = max(0, cornerRadius - inset)
+        let path = NSBezierPath(
+            roundedRect: strokeBounds,
+            xRadius: strokeRadius,
+            yRadius: strokeRadius
+        )
+        path.lineWidth = strokeWidth
+        strokeColor.setStroke()
+        path.stroke()
+    }
+}
+
 private final class HUDOverlayChromeView: NSView {
     private let role: HUDOverlayChromeRole
     private let hostedContentView: NSView
     private var style: HUDOverlayResolvedStyle
+    private var feedbackTone: HUDFeedbackTone?
     private var surfaceView: NSView?
 
     init(frame: NSRect, role: HUDOverlayChromeRole, style: HUDOverlayResolvedStyle, hostedContentView: NSView) {
@@ -310,6 +428,15 @@ private final class HUDOverlayChromeView: NSView {
         rebuildSurfaceView()
     }
 
+    func apply(feedbackTone: HUDFeedbackTone?) {
+        guard self.feedbackTone != feedbackTone else {
+            return
+        }
+
+        self.feedbackTone = feedbackTone
+        rebuildSurfaceView()
+    }
+
     func animateAppearanceIfNeeded() {
         guard style.animateScale, let layer else {
             return
@@ -323,6 +450,11 @@ private final class HUDOverlayChromeView: NSView {
         animation.duration = 0.18
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
         layer.add(animation, forKey: "overlayAppear")
+    }
+
+    override func layout() {
+        super.layout()
+        updateShadowPath()
     }
 
     private func rebuildSurfaceView() {
@@ -359,17 +491,42 @@ private final class HUDOverlayChromeView: NSView {
         switch style.surfaceKind {
         case .glass:
             if #available(macOS 26.0, *) {
+                let cornerRadius = role.cornerRadius(baseRadius: style.cornerRadius)
+                let containerView = NSView(frame: bounds)
+                containerView.wantsLayer = true
+                containerView.layer?.backgroundColor = NSColor.clear.cgColor
+                containerView.layer?.masksToBounds = false
+
                 let glassView = NSGlassEffectView(frame: bounds)
                 glassView.style = .regular
-                glassView.cornerRadius = style.cornerRadius
-                glassView.tintColor = role.tintColor(for: style.surfaceKind)
-                configureSurfaceLayer(for: glassView)
+                glassView.cornerRadius = cornerRadius
+                glassView.tintColor = role.tintColor(for: style.surfaceKind, feedbackTone: feedbackTone)
+                glassView.translatesAutoresizingMaskIntoConstraints = false
 
                 let contentView = NSView(frame: bounds)
                 contentView.translatesAutoresizingMaskIntoConstraints = false
                 glassView.contentView = contentView
 
-                return HUDOverlaySurfaceConfiguration(surfaceView: glassView, contentContainer: contentView)
+                let strokeView = HUDOverlayStrokeView(
+                    frame: bounds,
+                    cornerRadius: cornerRadius,
+                    strokeColor: role.strokeColor(borderOpacity: style.borderOpacity)
+                )
+
+                containerView.addSubview(glassView)
+                containerView.addSubview(strokeView)
+                NSLayoutConstraint.activate([
+                    glassView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+                    glassView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+                    glassView.topAnchor.constraint(equalTo: containerView.topAnchor),
+                    glassView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
+                    strokeView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+                    strokeView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+                    strokeView.topAnchor.constraint(equalTo: containerView.topAnchor),
+                    strokeView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
+                ])
+
+                return HUDOverlaySurfaceConfiguration(surfaceView: containerView, contentContainer: contentView)
             }
 
             fallthrough
@@ -383,28 +540,38 @@ private final class HUDOverlayChromeView: NSView {
         case .opaque:
             let view = NSView(frame: bounds)
             configureSurfaceLayer(for: view)
-            view.layer?.backgroundColor = role.opaqueFillColor().cgColor
+            view.layer?.backgroundColor = role.opaqueFillColor(feedbackTone: feedbackTone).cgColor
             return HUDOverlaySurfaceConfiguration(surfaceView: view, contentContainer: view)
         }
     }
 
     private func configureSurfaceLayer(for view: NSView) {
         view.wantsLayer = true
-        view.layer?.cornerRadius = style.cornerRadius
+        view.layer?.cornerRadius = role.cornerRadius(baseRadius: style.cornerRadius)
         view.layer?.masksToBounds = true
         view.layer?.borderWidth = 1
         view.layer?.borderColor = role.strokeColor(borderOpacity: style.borderOpacity).cgColor
 
         if #available(macOS 26.0, *), let glassView = view as? NSGlassEffectView {
-            glassView.cornerRadius = style.cornerRadius
-            glassView.tintColor = role.tintColor(for: style.surfaceKind)
+            glassView.cornerRadius = role.cornerRadius(baseRadius: style.cornerRadius)
+            glassView.tintColor = role.tintColor(for: style.surfaceKind, feedbackTone: feedbackTone)
         }
     }
 
     private func applyShadow() {
         layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = style.shadowOpacity
-        layer?.shadowRadius = style.shadowRadius
+        layer?.shadowOpacity = role.shadowOpacity(baseOpacity: style.shadowOpacity)
+        layer?.shadowRadius = role.shadowRadius(baseRadius: style.shadowRadius)
         layer?.shadowOffset = CGSize(width: 0, height: -6)
+        updateShadowPath()
+    }
+
+    private func updateShadowPath() {
+        layer?.shadowPath = CGPath(
+            roundedRect: bounds,
+            cornerWidth: role.cornerRadius(baseRadius: style.cornerRadius),
+            cornerHeight: role.cornerRadius(baseRadius: style.cornerRadius),
+            transform: nil
+        )
     }
 }

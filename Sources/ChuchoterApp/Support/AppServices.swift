@@ -119,7 +119,7 @@ protocol ClipboardInjecting {
 
 @MainActor
 protocol HUDPresenting {
-    func show(message: String)
+    func show(feedback: HUDFeedback)
     func showSessionHUD(state: SessionHUDState)
     func hideSessionHUD()
 }

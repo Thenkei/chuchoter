@@ -73,4 +73,18 @@ final class AppVisualsTests: XCTestCase {
         XCTAssertEqual(style.surfaceKind, .glass)
         XCTAssertFalse(style.animateScale)
     }
+
+    func testHUDFeedbackMetadataForClipboardCopy() {
+        XCTAssertEqual(HUDFeedback.copiedToClipboard.title, "Copied to clipboard")
+        XCTAssertEqual(HUDFeedback.copiedToClipboard.tone, .success)
+        XCTAssertEqual(HUDFeedback.copiedToClipboard.symbolName, "checkmark.circle.fill")
+        XCTAssertEqual(HUDFeedback.copiedToClipboard.dismissDuration, .milliseconds(900))
+    }
+
+    func testHUDFeedbackMetadataForNoSpeechWarning() {
+        XCTAssertEqual(HUDFeedback.noSpeechDetected.title, "No speech detected")
+        XCTAssertEqual(HUDFeedback.noSpeechDetected.tone, .warning)
+        XCTAssertEqual(HUDFeedback.noSpeechDetected.symbolName, "waveform.slash")
+        XCTAssertEqual(HUDFeedback.noSpeechDetected.dismissDuration, .milliseconds(1300))
+    }
 }

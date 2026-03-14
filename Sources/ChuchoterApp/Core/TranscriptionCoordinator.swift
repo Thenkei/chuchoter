@@ -273,12 +273,12 @@ final class TranscriptionCoordinator: ObservableObject {
 
     func copyTranscript() {
         guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            hudOverlayController.show(message: "Nothing to copy")
+            hudOverlayController.show(feedback: .nothingToCopy)
             return
         }
 
         clipboardInjector.inject(transcript, autoPaste: false)
-        hudOverlayController.show(message: "Transcript copied")
+        hudOverlayController.show(feedback: .copiedToClipboard)
     }
 
     func clearTranscript() {
@@ -293,7 +293,7 @@ final class TranscriptionCoordinator: ObservableObject {
 
     func copyHistoryRecord(_ record: TranscriptRecord) {
         clipboardInjector.inject(record.text, autoPaste: false)
-        hudOverlayController.show(message: "Transcript copied")
+        hudOverlayController.show(feedback: .copiedToClipboard)
     }
 
     func refreshModelState() {
@@ -660,7 +660,7 @@ final class TranscriptionCoordinator: ObservableObject {
         guard !trimmed.isEmpty else {
             logger.notice("Finalizing session without transcript content")
             stopSessionHUD(resetSessionStart: true)
-            hudOverlayController.show(message: "No speech detected")
+            hudOverlayController.show(feedback: .noSpeechDetected)
             return
         }
 
@@ -681,9 +681,9 @@ final class TranscriptionCoordinator: ObservableObject {
         )
         stopSessionHUD(resetSessionStart: true)
         hudOverlayController.show(
-            message: settings.injectAtCursor && permissionManager.accessibilityAuthorized
-                ? "Transcript inserted"
-                : "Transcript copied"
+            feedback: settings.injectAtCursor && permissionManager.accessibilityAuthorized
+                ? .insertedAtCursor
+                : .copiedToClipboard
         )
     }
 

@@ -47,6 +47,65 @@ struct SessionHUDState: Equatable, Sendable {
     }
 }
 
+enum HUDFeedbackTone: Equatable, Sendable {
+    case success
+    case neutral
+    case warning
+}
+
+enum HUDFeedback: Equatable, Sendable {
+    case copiedToClipboard
+    case insertedAtCursor
+    case nothingToCopy
+    case noSpeechDetected
+
+    var title: String {
+        switch self {
+        case .copiedToClipboard:
+            return "Copied to clipboard"
+        case .insertedAtCursor:
+            return "Inserted at cursor"
+        case .nothingToCopy:
+            return "No transcript to copy"
+        case .noSpeechDetected:
+            return "No speech detected"
+        }
+    }
+
+    var tone: HUDFeedbackTone {
+        switch self {
+        case .copiedToClipboard, .insertedAtCursor:
+            return .success
+        case .nothingToCopy:
+            return .neutral
+        case .noSpeechDetected:
+            return .warning
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .copiedToClipboard:
+            return "checkmark.circle.fill"
+        case .insertedAtCursor:
+            return "arrow.down.doc.fill"
+        case .nothingToCopy:
+            return "doc.text"
+        case .noSpeechDetected:
+            return "waveform.slash"
+        }
+    }
+
+    var dismissDuration: Duration {
+        switch tone {
+        case .success, .neutral:
+            return .milliseconds(900)
+        case .warning:
+            return .milliseconds(1300)
+        }
+    }
+}
+
 enum TranscriptionBannerAction: Equatable, Sendable {
     case requestMicrophoneAccess
     case openMicrophoneSettings
