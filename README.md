@@ -25,6 +25,8 @@ sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
 ./scripts/build_whisper_xcframework.sh
 ```
 
+The wrapper intentionally builds a macOS-only `whisper.xcframework`. iOS, tvOS, and visionOS slices are unnecessary for the current app target and only increase build fragility.
+
 4. Build or run the app package:
 
 ```bash

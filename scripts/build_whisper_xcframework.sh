@@ -23,7 +23,7 @@ fi
 
 echo "Building whisper.xcframework from pinned whisper.cpp checkout..."
 cd "${WHISPER_DIR}"
-./build-xcframework.sh
+WHISPER_BUILD_MACOS_ONLY=1 ./build-xcframework.sh
 
 echo
 echo "Framework ready at:"
