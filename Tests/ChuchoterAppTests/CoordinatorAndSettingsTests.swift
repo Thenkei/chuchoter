@@ -232,6 +232,186 @@ final class CoordinatorAndSettingsTests: XCTestCase {
     }
 
     @MainActor
+    func testToggleRecordingUsesAutoPasteSettingWhenStoppingFromMenuBar() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        settings.injectAtCursor = true
+        let capture = FakeAudioCapture()
+        let clipboard = FakeClipboardInjector()
+        let hud = FakeHUDPresenter()
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "menu bar result",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                )
+            ]
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge),
+            clipboardInjector: clipboard,
+            hudOverlayController: hud
+        )
+
+        await coordinator.startRecording()
+        capture.emitChunk([0.2, 0.3, 0.4])
+        try await eventually {
+            coordinator.transcript == "menu bar result" && !coordinator.isInferencing
+        }
+
+        coordinator.toggleRecording()
+
+        XCTAssertEqual(clipboard.injectedTexts.count, 1)
+        XCTAssertEqual(clipboard.injectedTexts.first?.text, "menu bar result")
+        XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
+        XCTAssertEqual(hud.messages.last, "Transcript inserted")
+    }
+
+    @MainActor
+    func testHotKeyReleaseMatchesMenuBarAutoPasteBehavior() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        settings.injectAtCursor = true
+        let capture = FakeAudioCapture()
+        let clipboard = FakeClipboardInjector()
+        let hud = FakeHUDPresenter()
+        let hotKeyController = FakeHotKeyController()
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "hotkey result",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                )
+            ]
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge),
+            clipboardInjector: clipboard,
+            hudOverlayController: hud,
+            hotKeyController: hotKeyController,
+            registerHotKeyOnInit: true
+        )
+
+        await coordinator.startRecording()
+        capture.emitChunk([0.2, 0.3, 0.4])
+        try await eventually {
+            coordinator.transcript == "hotkey result" && !coordinator.isInferencing
+        }
+
+        hotKeyController.onRelease?()
+
+        XCTAssertEqual(clipboard.injectedTexts.count, 1)
+        XCTAssertEqual(clipboard.injectedTexts.first?.text, "hotkey result")
+        XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
+        XCTAssertEqual(hud.messages.last, "Transcript inserted")
+    }
+
+    @MainActor
+    func testAccessibilityFallbackKeepsClipboardCopyFeedback() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        settings.injectAtCursor = true
+        let permissionManager = FakePermissionManager(status: .authorized)
+        permissionManager.accessibilityAuthorized = false
+        let capture = FakeAudioCapture()
+        let clipboard = FakeClipboardInjector()
+        let hud = FakeHUDPresenter()
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "copied fallback",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                )
+            ]
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: permissionManager,
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge),
+            clipboardInjector: clipboard,
+            hudOverlayController: hud
+        )
+
+        await coordinator.startRecording()
+        capture.emitChunk([0.2, 0.3, 0.4])
+        try await eventually {
+            coordinator.transcript == "copied fallback" && !coordinator.isInferencing
+        }
+
+        coordinator.toggleRecording()
+
+        XCTAssertEqual(clipboard.injectedTexts.count, 1)
+        XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
+        XCTAssertEqual(hud.messages.last, "Transcript copied")
+    }
+
+    @MainActor
+    func testSessionHUDTransitionsFromRecordingToTranscribingAndHidesOnFinalize() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let capture = FakeAudioCapture()
+        capture.flushedSamples = [0.2, 0.3, 0.4]
+        let hud = FakeHUDPresenter()
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "queued result",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                )
+            ],
+            responseDelayNanoseconds: 200_000_000
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge),
+            hudOverlayController: hud
+        )
+
+        await coordinator.startRecording()
+
+        XCTAssertEqual(coordinator.sessionHUDState?.phase, .recording)
+        XCTAssertEqual(hud.sessionStates.last?.phase, .recording)
+
+        coordinator.stopRecording(shouldInjectResult: false)
+
+        try await eventually {
+            coordinator.sessionHUDState?.phase == .transcribing
+        }
+        XCTAssertEqual(hud.sessionStates.last?.phase, .transcribing)
+
+        try await eventually {
+            coordinator.sessionHUDState == nil && coordinator.recordingState == .idle
+        }
+
+        XCTAssertGreaterThanOrEqual(hud.hideSessionHUDCallCount, 1)
+    }
+
+    @MainActor
     func testPrepareForLaunchDoesNotPromptForMicrophoneAccess() async throws {
         let settings = try makeSettingsWithInstalledModel()
         let permissionManager = FakePermissionManager(status: .notDetermined)
@@ -509,14 +689,23 @@ private final class FakeHotKeyController: HotKeyControlling {
 
 private actor FakeWhisperBridge: WhisperTranscribing {
     private var responses: [Result<WhisperTranscriptionResult, Error>]
+    private let responseDelayNanoseconds: UInt64
 
-    init(responses: [Result<WhisperTranscriptionResult, Error>] = []) {
+    init(
+        responses: [Result<WhisperTranscriptionResult, Error>] = [],
+        responseDelayNanoseconds: UInt64 = 0
+    ) {
         self.responses = responses
+        self.responseDelayNanoseconds = responseDelayNanoseconds
     }
 
     func warmUp() async throws {}
 
     func transcribe(_ request: WhisperTranscriptionRequest) async throws -> WhisperTranscriptionResult {
+        if responseDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: responseDelayNanoseconds)
+        }
+
         if responses.isEmpty {
             return WhisperTranscriptionResult(
                 text: "",
@@ -552,9 +741,19 @@ private final class FakeClipboardInjector: ClipboardInjecting {
 @MainActor
 private final class FakeHUDPresenter: HUDPresenting {
     private(set) var messages: [String] = []
+    private(set) var sessionStates: [SessionHUDState] = []
+    private(set) var hideSessionHUDCallCount = 0
 
     func show(message: String) {
         messages.append(message)
+    }
+
+    func showSessionHUD(state: SessionHUDState) {
+        sessionStates.append(state)
+    }
+
+    func hideSessionHUD() {
+        hideSessionHUDCallCount += 1
     }
 }
 

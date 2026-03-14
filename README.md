@@ -27,7 +27,15 @@ sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
 
 The wrapper intentionally builds a macOS-only `whisper.xcframework`. iOS, tvOS, and visionOS slices are unnecessary for the current app target and only increase build fragility.
 
-4. Build or run the app package:
+4. Regenerate app visuals after changing the source SVG:
+
+```bash
+./scripts/generate_app_assets.sh
+```
+
+The app icon, menu bar icon, and recording HUD are all derived from `Sources/ChuchoterApp/Resources/icon.svg`.
+
+5. Build or run the app package:
 
 ```bash
 swift build
@@ -41,6 +49,7 @@ swift run Chuchoter
 - `AudioCapture` pipeline using `AVAudioEngine` plus `AVAudioConverter` to 16 kHz mono float32
 - Energy gate, chunk accumulation, transcript history, settings persistence
 - Menu bar UI, onboarding/download flow, global push-to-talk hotkey, clipboard injection, HUD feedback
+- Shared SVG-derived visual pipeline for app icon, menu bar icon, and recording HUD
 - Graceful fallback when the local `whisper.xcframework` has not been built yet
 
 ## Current validation gap

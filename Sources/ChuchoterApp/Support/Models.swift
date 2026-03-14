@@ -15,6 +15,38 @@ struct TranscriptRecord: Codable, Identifiable, Sendable {
     }
 }
 
+struct SessionHUDState: Equatable, Sendable {
+    enum Phase: String, Sendable {
+        case recording
+        case transcribing
+
+        var title: String {
+            switch self {
+            case .recording:
+                return "Recording"
+            case .transcribing:
+                return "Transcribing"
+            }
+        }
+    }
+
+    let phase: Phase
+    let elapsedSeconds: TimeInterval
+
+    var elapsedText: String {
+        let totalSeconds = max(Int(elapsedSeconds.rounded(.down)), 0)
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let seconds = totalSeconds % 60
+
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+}
+
 enum TranscriptionBannerAction: Equatable, Sendable {
     case requestMicrophoneAccess
     case openMicrophoneSettings

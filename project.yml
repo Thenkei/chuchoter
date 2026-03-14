@@ -31,6 +31,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Config/Chuchoter.entitlements
         PRODUCT_NAME: Chuchoter
         GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: NO
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
@@ -38,5 +39,15 @@ targets:
           - "@loader_path/../Frameworks"
         OTHER_LDFLAGS:
           - "$(inherited)"
+    preBuildScripts:
+      - name: Generate App Assets
+        script: ./scripts/generate_app_assets.sh
+        inputFiles:
+          - $(SRCROOT)/scripts/generate_app_assets.sh
+          - $(SRCROOT)/Sources/ChuchoterApp/Resources/icon.svg
+        outputFiles:
+          - $(SRCROOT)/Sources/ChuchoterApp/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512@2x.png
+          - $(SRCROOT)/Sources/ChuchoterApp/Resources/Assets.xcassets/AppStatusIcon.imageset/status@2x.png
+          - $(SRCROOT)/Sources/ChuchoterApp/Resources/Assets.xcassets/AppHUDIcon.imageset/hud@2x.png
     scheme:
       testTargets: []

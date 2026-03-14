@@ -119,4 +119,6 @@ protocol ClipboardInjecting {
 @MainActor
 protocol HUDPresenting {
     func show(message: String)
+    func showSessionHUD(state: SessionHUDState)
+    func hideSessionHUD()
 }

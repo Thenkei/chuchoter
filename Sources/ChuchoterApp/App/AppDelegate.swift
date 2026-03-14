@@ -84,27 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let symbolName: String
-        let tintColor: NSColor
+        let appearance = StatusItemAppearanceResolver.resolve(
+            recordingState: recordingState,
+            isDownloading: isDownloading
+        )
 
-        if isDownloading {
-            symbolName = "arrow.down.circle"
-            tintColor = .controlAccentColor
-        } else {
-            switch recordingState {
-            case .idle:
-                symbolName = "waveform.badge.mic"
-                tintColor = .labelColor
-            case .recording:
-                symbolName = "record.circle.fill"
-                tintColor = .systemRed
-            case .transcribing:
-                symbolName = "waveform.and.magnifyingglass"
-                tintColor = .controlAccentColor
-            }
-        }
-
-        button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Chuchoter")
-        button.contentTintColor = tintColor
+        button.image = AppVisualCatalog.statusBarImage()
+        button.contentTintColor = appearance.tintRole.color
     }
 }

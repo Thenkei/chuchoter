@@ -28,6 +28,8 @@ final class TranscriptionCoordinator: ObservableObject {
     private var isProcessingQueue = false
     private var sessionTranscript = ""
     private var didPersistSessionHistory = false
+    private var sessionStartedAt: Date?
+    private var sessionHUDTickerTask: Task<Void, Never>?
     private var hasWarmedUpBridge = false
     private var hasPreparedForLaunch = false
     private var wakeObserver: NSObjectProtocol?
@@ -40,6 +42,7 @@ final class TranscriptionCoordinator: ObservableObject {
     @Published private(set) var modelStates: [ManagedModelState] = []
     @Published private(set) var isModelReady = false
     @Published private(set) var needsModelSetup = false
+    @Published private(set) var sessionHUDState: SessionHUDState?
     @Published var showingModelSetup = false
 
     init(
@@ -185,7 +188,7 @@ final class TranscriptionCoordinator: ObservableObject {
 
     func toggleRecording() {
         if isRecording {
-            stopRecording(shouldInjectResult: false)
+            stopRecording(shouldInjectResult: settings.injectAtCursor)
             return
         }
 
@@ -219,7 +222,9 @@ final class TranscriptionCoordinator: ObservableObject {
             _ = try await ensureBridgeLoaded()
             try capture.start()
             recordingState = .recording
+            startSessionHUD()
         } catch {
+            stopSessionHUD(resetSessionStart: true)
             presentBanner(for: error)
         }
     }
@@ -232,10 +237,10 @@ final class TranscriptionCoordinator: ObservableObject {
         }
 
         if queuedChunks.isEmpty, !isProcessingQueue {
-            recordingState = .idle
-            finalizeSessionInjectionIfNeeded(shouldInject: shouldInjectResult)
+            completeSession(shouldInject: shouldInjectResult)
         } else {
             recordingState = .transcribing
+            refreshSessionHUD()
             Task {
                 await waitForQueueAndFinalize(shouldInject: shouldInjectResult)
             }
@@ -494,6 +499,7 @@ final class TranscriptionCoordinator: ObservableObject {
             isProcessingQueue = true
             if recordingState != .recording {
                 recordingState = .transcribing
+                refreshSessionHUD()
             }
 
             Task {
@@ -505,9 +511,7 @@ final class TranscriptionCoordinator: ObservableObject {
     private func processQueuedChunks() async {
         defer {
             isProcessingQueue = false
-            if !isRecording {
-                recordingState = .idle
-            }
+            refreshSessionHUD()
         }
 
         while !queuedChunks.isEmpty {
@@ -610,13 +614,19 @@ final class TranscriptionCoordinator: ObservableObject {
             try? await Task.sleep(for: .milliseconds(150))
         }
 
+        completeSession(shouldInject: shouldInject)
+    }
+
+    private func completeSession(shouldInject: Bool) {
         finalizeSessionInjectionIfNeeded(shouldInject: shouldInject)
+        recordingState = .idle
     }
 
     private func finalizeSessionInjectionIfNeeded(shouldInject: Bool) {
         let trimmed = sessionTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             logger.notice("Finalizing session without transcript content")
+            stopSessionHUD(resetSessionStart: true)
             hudOverlayController.show(message: "No speech detected")
             return
         }
@@ -627,6 +637,7 @@ final class TranscriptionCoordinator: ObservableObject {
         )
 
         guard shouldInject else {
+            stopSessionHUD(resetSessionStart: true)
             return
         }
 
@@ -635,7 +646,12 @@ final class TranscriptionCoordinator: ObservableObject {
         logger.notice(
             "Clipboard injection attempted. autoPaste=\(self.settings.injectAtCursor, privacy: .public) accessibilityAuthorized=\(self.permissionManager.accessibilityAuthorized, privacy: .public)"
         )
-        hudOverlayController.show(message: settings.injectAtCursor && permissionManager.accessibilityAuthorized ? "Transcript inserted" : "Transcript copied")
+        stopSessionHUD(resetSessionStart: true)
+        hudOverlayController.show(
+            message: settings.injectAtCursor && permissionManager.accessibilityAuthorized
+                ? "Transcript inserted"
+                : "Transcript copied"
+        )
     }
 
     private func recordingUnavailableMessage() -> String {
@@ -724,6 +740,7 @@ final class TranscriptionCoordinator: ObservableObject {
         persistSessionHistoryIfNeeded(text: sessionTranscript.trimmingCharacters(in: .whitespacesAndNewlines))
         sessionTranscript = ""
         recordingState = .idle
+        stopSessionHUD(resetSessionStart: true)
         presentBanner(for: error)
     }
 
@@ -736,6 +753,60 @@ final class TranscriptionCoordinator: ObservableObject {
         history = Array(history.prefix(50))
         persistHistory()
         didPersistSessionHistory = true
+    }
+
+    private func startSessionHUD() {
+        sessionStartedAt = Date()
+        refreshSessionHUD()
+
+        sessionHUDTickerTask?.cancel()
+        sessionHUDTickerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                await MainActor.run {
+                    self?.refreshSessionHUD()
+                }
+            }
+        }
+    }
+
+    private func refreshSessionHUD() {
+        guard let sessionStartedAt else {
+            stopSessionHUD(resetSessionStart: false)
+            return
+        }
+
+        let phase: SessionHUDState.Phase?
+        if recordingState == .recording {
+            phase = .recording
+        } else if recordingState == .transcribing || isProcessingQueue || !queuedChunks.isEmpty {
+            phase = .transcribing
+        } else {
+            phase = nil
+        }
+
+        guard let phase else {
+            stopSessionHUD(resetSessionStart: false)
+            return
+        }
+
+        let state = SessionHUDState(
+            phase: phase,
+            elapsedSeconds: Date().timeIntervalSince(sessionStartedAt)
+        )
+        sessionHUDState = state
+        hudOverlayController.showSessionHUD(state: state)
+    }
+
+    private func stopSessionHUD(resetSessionStart: Bool) {
+        sessionHUDTickerTask?.cancel()
+        sessionHUDTickerTask = nil
+        sessionHUDState = nil
+        hudOverlayController.hideSessionHUD()
+
+        if resetSessionStart {
+            sessionStartedAt = nil
+        }
     }
 
     private static func makeInferenceFailureBanner(message: String) -> TranscriptionBannerState {
