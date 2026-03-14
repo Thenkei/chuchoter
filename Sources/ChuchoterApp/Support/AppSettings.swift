@@ -8,6 +8,7 @@ import ServiceManagement
 final class AppSettings: ObservableObject {
     private enum Keys {
         static let selectedModel = "selected_model_identifier"
+        static let selectedModelPath = "selected_model_path"
         static let language = "language_selection"
         static let chunkDuration = "chunk_duration_seconds"
         static let silenceThreshold = "silence_threshold"
@@ -17,9 +18,16 @@ final class AppSettings: ObservableObject {
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "settings")
     private let defaults: UserDefaults
+    private var legacySelectedModelIdentifier: String?
 
-    @Published var selectedModelIdentifier: String {
-        didSet { defaults.set(selectedModelIdentifier, forKey: Keys.selectedModel) }
+    @Published var selectedModelPath: String? {
+        didSet {
+            if let selectedModelPath, !selectedModelPath.isEmpty {
+                defaults.set(selectedModelPath, forKey: Keys.selectedModelPath)
+            } else {
+                defaults.removeObject(forKey: Keys.selectedModelPath)
+            }
+        }
     }
 
     @Published var languageSelection: LanguageSelection {
@@ -47,7 +55,8 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.selectedModelIdentifier = defaults.string(forKey: Keys.selectedModel) ?? ModelPreset.mediumQ5.rawValue
+        self.selectedModelPath = defaults.string(forKey: Keys.selectedModelPath)
+        self.legacySelectedModelIdentifier = defaults.string(forKey: Keys.selectedModel)
         self.languageSelection = LanguageSelection(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .auto
         self.chunkDurationSeconds = defaults.object(forKey: Keys.chunkDuration) as? Double ?? 10
         self.silenceThreshold = defaults.object(forKey: Keys.silenceThreshold) as? Double ?? 0.012
@@ -55,12 +64,41 @@ final class AppSettings: ObservableObject {
         self.launchAtLogin = defaults.object(forKey: Keys.launchAtLogin) as? Bool ?? false
     }
 
-    var selectedModelPreset: ModelPreset? {
-        ModelPreset(rawValue: selectedModelIdentifier)
+    var selectedModelURL: URL? {
+        guard let selectedModelPath, !selectedModelPath.isEmpty else {
+            return nil
+        }
+
+        return URL(fileURLWithPath: selectedModelPath)
     }
 
-    var selectedModelFileURL: URL {
-        AppPaths.modelsDirectory.appendingPathComponent("ggml-\(selectedModelIdentifier).bin", isDirectory: false)
+    var selectedModelPreset: ModelPreset? {
+        if let selectedModelURL {
+            return ModelPreset.fromFileURL(selectedModelURL)
+        }
+
+        if let legacySelectedModelIdentifier {
+            return ModelPreset(rawValue: legacySelectedModelIdentifier)
+        }
+
+        return nil
+    }
+
+    var legacySelectedModelPreset: ModelPreset? {
+        guard let legacySelectedModelIdentifier else {
+            return nil
+        }
+
+        return ModelPreset(rawValue: legacySelectedModelIdentifier)
+    }
+
+    func setSelectedModelURL(_ url: URL?) {
+        selectedModelPath = url?.path
+    }
+
+    func markLegacyModelSelectionMigrated() {
+        legacySelectedModelIdentifier = nil
+        defaults.removeObject(forKey: Keys.selectedModel)
     }
 
     private func configureLaunchAtLogin(enabled: Bool) {

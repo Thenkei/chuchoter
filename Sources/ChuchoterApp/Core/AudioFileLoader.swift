@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 
 enum AudioFileLoaderError: LocalizedError {
@@ -22,6 +22,26 @@ enum AudioFileLoaderError: LocalizedError {
 }
 
 enum AudioFileLoader {
+    private final class ConversionInputSource: @unchecked Sendable {
+        private var didConsumeBuffer = false
+        private let buffer: AVAudioPCMBuffer
+
+        init(buffer: AVAudioPCMBuffer) {
+            self.buffer = buffer
+        }
+
+        func nextBuffer(_ outputStatus: UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer? {
+            guard !didConsumeBuffer else {
+                outputStatus.pointee = .noDataNow
+                return nil
+            }
+
+            didConsumeBuffer = true
+            outputStatus.pointee = .haveData
+            return buffer
+        }
+    }
+
     static func loadMonoFloat16kSamples(from url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let sourceFormat = file.processingFormat
@@ -60,17 +80,10 @@ enum AudioFileLoader {
             throw AudioFileLoaderError.couldNotCreateOutputBuffer
         }
 
-        var sourceConsumed = false
         var conversionError: NSError?
+        let inputSource = ConversionInputSource(buffer: inputBuffer)
         let status = converter.convert(to: outputBuffer, error: &conversionError) { _, outStatus in
-            if sourceConsumed {
-                outStatus.pointee = .noDataNow
-                return nil
-            }
-
-            sourceConsumed = true
-            outStatus.pointee = .haveData
-            return inputBuffer
+            inputSource.nextBuffer(outStatus)
         }
 
         guard status != .error, conversionError == nil else {

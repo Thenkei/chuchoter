@@ -1,8 +1,8 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 import OSLog
 
-final class AudioCapture {
+final class AudioCapture: NSObject {
     enum AudioCaptureError: LocalizedError {
         case unavailableInputDevice
         case unsupportedInputFormat
@@ -35,6 +35,7 @@ final class AudioCapture {
     private final class SampleAccumulator {
         private let chunkFrameCount: Int
         private var buffer: [Float] = []
+        private var readIndex = 0
 
         init(chunkFrameCount: Int) {
             self.chunkFrameCount = chunkFrameCount
@@ -45,33 +46,71 @@ final class AudioCapture {
             buffer.append(contentsOf: samples)
 
             var readyChunks: [[Float]] = []
-            while buffer.count >= chunkFrameCount {
-                readyChunks.append(Array(buffer.prefix(chunkFrameCount)))
-                buffer.removeFirst(chunkFrameCount)
+            while availableFrameCount >= chunkFrameCount {
+                let chunkEndIndex = readIndex + chunkFrameCount
+                readyChunks.append(Array(buffer[readIndex..<chunkEndIndex]))
+                readIndex = chunkEndIndex
             }
 
+            compactIfNeeded()
             return readyChunks
         }
 
         func flush(minimumFrameCount: Int = 8_000) -> [Float]? {
-            guard buffer.count >= minimumFrameCount else {
-                buffer.removeAll(keepingCapacity: true)
+            guard availableFrameCount >= minimumFrameCount else {
+                reset()
                 return nil
             }
 
-            defer { buffer.removeAll(keepingCapacity: true) }
-            return buffer
+            let tail = Array(buffer[readIndex...])
+            reset()
+            return tail
         }
 
+        private var availableFrameCount: Int {
+            buffer.count - readIndex
+        }
+
+        private func compactIfNeeded() {
+            guard readIndex > 0, readIndex * 2 >= buffer.count else {
+                return
+            }
+
+            buffer.removeFirst(readIndex)
+            readIndex = 0
+        }
+
+        private func reset() {
+            buffer.removeAll(keepingCapacity: true)
+            readIndex = 0
+        }
+    }
+
+    private final class ConversionInputSource: @unchecked Sendable {
+        private var didConsumeBuffer = false
+        private let buffer: AVAudioPCMBuffer
+
+        init(buffer: AVAudioPCMBuffer) {
+            self.buffer = buffer
+        }
+
+        func nextBuffer(_ outputStatus: UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer? {
+            guard !didConsumeBuffer else {
+                outputStatus.pointee = .noDataNow
+                return nil
+            }
+
+            didConsumeBuffer = true
+            outputStatus.pointee = .haveData
+            return buffer
+        }
     }
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "audio-capture")
     private let engine = AVAudioEngine()
-    private let processingQueue = DispatchQueue(label: "com.sinkneath.chuchoter.audio", qos: .userInitiated)
 
     private var converter: AVAudioConverter?
     private var targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
-    private var configurationObserver: NSObjectProtocol?
     private var accumulator: SampleAccumulator
     private var configuration: ChunkConfiguration
 
@@ -80,12 +119,15 @@ final class AudioCapture {
     init(configuration: ChunkConfiguration) {
         self.configuration = configuration
         self.accumulator = SampleAccumulator(chunkFrameCount: configuration.frameCount)
+        super.init()
     }
 
     deinit {
-        if let configurationObserver {
-            NotificationCenter.default.removeObserver(configurationObserver)
-        }
+        NotificationCenter.default.removeObserver(
+            self,
+            name: .AVAudioEngineConfigurationChange,
+            object: engine
+        )
     }
 
     func updateConfiguration(_ configuration: ChunkConfiguration) {
@@ -111,26 +153,22 @@ final class AudioCapture {
         self.converter = converter
         inputNode.removeTap(onBus: 0)
 
-        if let configurationObserver {
-            NotificationCenter.default.removeObserver(configurationObserver)
-            self.configurationObserver = nil
-        }
+        NotificationCenter.default.removeObserver(
+            self,
+            name: .AVAudioEngineConfigurationChange,
+            object: engine
+        )
 
         inputNode.installTap(onBus: 0, bufferSize: 2_048, format: inputFormat) { [weak self] buffer, _ in
-            self?.processingQueue.async {
-                self?.handleInputBuffer(buffer)
-            }
+            self?.handleInputBuffer(buffer)
         }
 
-        configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: engine,
-            queue: nil
-        ) { [weak self] _ in
-            self?.processingQueue.async {
-                self?.restartForConfigurationChange()
-            }
-        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioEngineConfigurationChange),
+            name: .AVAudioEngineConfigurationChange,
+            object: engine
+        )
 
         engine.prepare()
         try engine.start()
@@ -140,17 +178,24 @@ final class AudioCapture {
     func stop() {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        converter = nil
 
-        if let configurationObserver {
-            NotificationCenter.default.removeObserver(configurationObserver)
-            self.configurationObserver = nil
-        }
+        NotificationCenter.default.removeObserver(
+            self,
+            name: .AVAudioEngineConfigurationChange,
+            object: engine
+        )
 
         logger.info("Audio engine stopped")
     }
 
     func flushRemainingSamples() -> [Float]? {
-        accumulator.flush()
+        guard let remainingSamples = accumulator.flush(),
+              rms(remainingSamples) >= configuration.silenceThreshold else {
+            return nil
+        }
+
+        return remainingSamples
     }
 
     private func restartForConfigurationChange() {
@@ -160,6 +205,11 @@ final class AudioCapture {
         } catch {
             logger.error("Failed to restart audio engine after configuration change: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    @objc
+    private func handleAudioEngineConfigurationChange() {
+        restartForConfigurationChange()
     }
 
     private func handleInputBuffer(_ buffer: AVAudioPCMBuffer) {
@@ -173,18 +223,11 @@ final class AudioCapture {
             return
         }
 
-        var sourceConsumed = false
         var conversionError: NSError?
+        let inputSource = ConversionInputSource(buffer: buffer)
 
         let status = converter.convert(to: convertedBuffer, error: &conversionError) { _, outputStatus in
-            if sourceConsumed {
-                outputStatus.pointee = .noDataNow
-                return nil
-            }
-
-            sourceConsumed = true
-            outputStatus.pointee = .haveData
-            return buffer
+            inputSource.nextBuffer(outputStatus)
         }
 
         guard conversionError == nil, status != .error else {

@@ -119,8 +119,8 @@ final class PhaseOneSmokeTestController: ObservableObject {
             return url
         }
 
-        let configuredModelURL = AppSettings().selectedModelFileURL
-        if FileManager.default.fileExists(atPath: configuredModelURL.path) {
+        if let configuredModelURL = AppSettings().selectedModelURL,
+           FileManager.default.fileExists(atPath: configuredModelURL.path) {
             return configuredModelURL
         }
 
@@ -145,7 +145,7 @@ final class PhaseOneSmokeTestController: ObservableObject {
             if FileManager.default.fileExists(atPath: Self.logFileURL.path),
                let handle = try? FileHandle(forWritingTo: Self.logFileURL) {
                 defer { try? handle.close() }
-                try? handle.seekToEnd()
+                _ = try? handle.seekToEnd()
                 try? handle.write(contentsOf: data)
             } else {
                 try? data.write(to: Self.logFileURL, options: .atomic)

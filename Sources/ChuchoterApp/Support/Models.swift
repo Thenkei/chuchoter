@@ -26,6 +26,10 @@ struct ModelDownloadProgress: Equatable, Sendable {
     let bytesWritten: Int64
     let totalBytes: Int64
 
+    var preset: ModelPreset? {
+        ModelPreset(rawValue: modelIdentifier)
+    }
+
     var fractionCompleted: Double {
         guard totalBytes > 0 else {
             return 0
@@ -40,6 +44,75 @@ struct ModelDownloadProgress: Equatable, Sendable {
 
     var totalMegabytes: Double {
         Double(totalBytes) / 1_048_576
+    }
+}
+
+enum ManagedModelAction: Equatable, Sendable {
+    case download
+    case downloading
+    case useModel
+    case selected
+
+    var title: String {
+        switch self {
+        case .download:
+            return "Download"
+        case .downloading:
+            return "Downloading…"
+        case .useModel:
+            return "Use Model"
+        case .selected:
+            return "Selected"
+        }
+    }
+}
+
+struct ManagedModelState: Equatable, Identifiable, Sendable {
+    let preset: ModelPreset
+    let fileURL: URL
+    let isInstalled: Bool
+    let isSelected: Bool
+    let isDownloading: Bool
+
+    var id: String { preset.rawValue }
+
+    var action: ManagedModelAction {
+        if isDownloading {
+            return .downloading
+        }
+
+        if isSelected {
+            return .selected
+        }
+
+        return isInstalled ? .useModel : .download
+    }
+}
+
+enum ModelSelectionResolver {
+    static func resolveSelectedModelURL(
+        currentSelectedURL: URL?,
+        legacyPreset: ModelPreset?,
+        installedModelURLsByPreset: [ModelPreset: URL]
+    ) -> URL? {
+        if let currentSelectedURL {
+            let normalizedURL = currentSelectedURL.standardizedFileURL
+            if installedModelURLsByPreset.values.contains(where: { $0.standardizedFileURL == normalizedURL }) {
+                return normalizedURL
+            }
+        }
+
+        if let legacyPreset, let legacyURL = installedModelURLsByPreset[legacyPreset] {
+            return legacyURL.standardizedFileURL
+        }
+
+        for preset in ModelPreset.preferredOrder {
+            if let installedURL = installedModelURLsByPreset[preset] {
+                return installedURL.standardizedFileURL
+            }
+        }
+
+        return nil
     }
 }
 
@@ -88,6 +161,12 @@ enum ModelPreset: String, CaseIterable, Codable, Identifiable, Sendable {
     case mediumQ5 = "medium-q5_0"
     case largeV3Q5 = "large-v3-q5_0"
 
+    static let preferredOrder: [ModelPreset] = [
+        .mediumQ5,
+        .baseEnglish,
+        .largeV3Q5,
+    ]
+
     var id: String { rawValue }
 
     var title: String {
@@ -129,5 +208,13 @@ enum ModelPreset: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var fileName: String {
         "ggml-\(rawValue).bin"
+    }
+
+    var fileURL: URL {
+        AppPaths.modelsDirectory.appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    static func fromFileURL(_ fileURL: URL) -> ModelPreset? {
+        allCases.first(where: { $0.fileName == fileURL.lastPathComponent })
     }
 }

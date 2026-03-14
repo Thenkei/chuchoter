@@ -44,5 +44,10 @@ let package = Package(
                 .linkedFramework("ServiceManagement"),
             ]
         ),
+        .testTarget(
+            name: "ChuchoterAppTests",
+            dependencies: ["ChuchoterApp"],
+            path: "Tests/ChuchoterAppTests"
+        ),
     ]
 )

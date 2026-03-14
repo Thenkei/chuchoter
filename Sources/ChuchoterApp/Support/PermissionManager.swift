@@ -4,6 +4,10 @@ import Foundation
 
 @MainActor
 final class PermissionManager: ObservableObject {
+    var microphoneStatus: AVAuthorizationStatus {
+        AVCaptureDevice.authorizationStatus(for: .audio)
+    }
+
     @Published private(set) var microphoneAuthorized = false
     @Published private(set) var accessibilityAuthorized = false
 
@@ -12,7 +16,7 @@ final class PermissionManager: ObservableObject {
     }
 
     func refresh() {
-        microphoneAuthorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        microphoneAuthorized = microphoneStatus == .authorized
         accessibilityAuthorized = AXIsProcessTrusted()
     }
 

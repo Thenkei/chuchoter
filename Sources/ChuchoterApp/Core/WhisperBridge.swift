@@ -7,15 +7,19 @@ import whisper
 
 enum WhisperBridgeError: LocalizedError {
     case frameworkUnavailable
+    case noModelSelected
     case modelNotFound(String)
     case contextInitializationFailed(String)
     case transcriptionFailed(Int32)
     case emptyAudio
+    case modelDownloadInProgress
 
     var errorDescription: String? {
         switch self {
         case .frameworkUnavailable:
             return "The local whisper.xcframework has not been built yet. Run ./scripts/build_whisper_xcframework.sh after switching xcode-select to full Xcode."
+        case .noModelSelected:
+            return "No Whisper model is selected. Download or choose a model before transcribing."
         case let .modelNotFound(path):
             return "Model file not found at \(path)"
         case let .contextInitializationFailed(path):
@@ -24,6 +28,8 @@ enum WhisperBridgeError: LocalizedError {
             return "whisper_full failed with code \(code)"
         case .emptyAudio:
             return "Audio chunk was empty"
+        case .modelDownloadInProgress:
+            return "A Whisper model download is still in progress."
         }
     }
 }

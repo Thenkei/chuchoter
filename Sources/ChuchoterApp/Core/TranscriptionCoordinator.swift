@@ -4,6 +4,8 @@ import OSLog
 
 @MainActor
 final class TranscriptionCoordinator: ObservableObject {
+    static let shared = TranscriptionCoordinator()
+
     enum RecordingState: Equatable {
         case idle
         case recording
@@ -24,16 +26,18 @@ final class TranscriptionCoordinator: ObservableObject {
     private var isProcessingQueue = false
     private var sessionTranscript = ""
     private var hasWarmedUpBridge = false
+    private var hasPreparedForLaunch = false
+    private var wakeObserver: NSObjectProtocol?
 
     @Published private(set) var transcript = ""
     @Published private(set) var history: [TranscriptRecord] = []
     @Published private(set) var recordingState: RecordingState = .idle
     @Published private(set) var lastErrorMessage: String?
     @Published private(set) var downloadProgress: ModelDownloadProgress?
+    @Published private(set) var modelStates: [ManagedModelState] = []
     @Published private(set) var isModelReady = false
+    @Published private(set) var needsModelSetup = false
     @Published var showingModelSetup = false
-
-    private var wakeObserver: NSObjectProtocol?
 
     init(
         settings: AppSettings = AppSettings(),
@@ -59,7 +63,7 @@ final class TranscriptionCoordinator: ObservableObject {
         restoreHistory()
         wireAudioCapture()
         configureHotKey()
-        refreshModelAvailability()
+        refreshModelState()
         observeWakeNotifications()
     }
 
@@ -74,22 +78,91 @@ final class TranscriptionCoordinator: ObservableObject {
         recordingState == .transcribing || isProcessingQueue
     }
 
+    var selectedModelState: ManagedModelState? {
+        modelStates.first(where: \.isSelected)
+    }
+
+    var hasInstalledModels: Bool {
+        modelStates.contains(where: \.isInstalled)
+    }
+
+    var canStartRecording: Bool {
+        recordingState == .idle &&
+            !isProcessingQueue &&
+            queuedChunks.isEmpty &&
+            downloadProgress == nil &&
+            isModelReady
+    }
+
     func onAppear() {
         permissionManager.refresh()
-        refreshModelAvailability()
+        refreshModelState()
+    }
+
+    func prepareForLaunch() async {
+        guard !hasPreparedForLaunch else {
+            return
+        }
+
+        hasPreparedForLaunch = true
+
+        do {
+            try AppPaths.ensureDirectoriesExist()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+
+        permissionManager.refresh()
+        resolveSelectedModel()
+        refreshModelState()
+
+        if permissionManager.microphoneStatus == .notDetermined {
+            _ = await permissionManager.requestMicrophoneAccess()
+        }
+
+        guard isModelReady else {
+            if needsModelSetup {
+                showingModelSetup = true
+            }
+            return
+        }
+
+        do {
+            _ = try await ensureBridgeLoaded()
+        } catch {
+            logger.error("Failed to warm the whisper bridge during launch: \(error.localizedDescription, privacy: .public)")
+            lastErrorMessage = error.localizedDescription
+        }
     }
 
     func toggleRecording() {
         if isRecording {
             stopRecording(shouldInjectResult: false)
-        } else {
-            Task {
-                await startRecording()
+            return
+        }
+
+        guard canStartRecording else {
+            lastErrorMessage = recordingUnavailableMessage()
+            if !isModelReady {
+                showingModelSetup = true
             }
+            return
+        }
+
+        Task {
+            await startRecording()
         }
     }
 
     func startRecording() async {
+        guard canStartRecording else {
+            lastErrorMessage = recordingUnavailableMessage()
+            if !isModelReady {
+                showingModelSetup = true
+            }
+            return
+        }
+
         lastErrorMessage = nil
         sessionTranscript = ""
         capture.updateConfiguration(.init(durationSeconds: settings.chunkDurationSeconds, silenceThreshold: settings.silenceThreshold))
@@ -129,6 +202,11 @@ final class TranscriptionCoordinator: ObservableObject {
     }
 
     func copyTranscript() {
+        guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            hudOverlayController.show(message: "Nothing to copy")
+            return
+        }
+
         clipboardInjector.inject(transcript, autoPaste: false)
         hudOverlayController.show(message: "Transcript copied")
     }
@@ -138,39 +216,87 @@ final class TranscriptionCoordinator: ObservableObject {
         sessionTranscript = ""
     }
 
-    func refreshModelAvailability() {
-        isModelReady = FileManager.default.fileExists(atPath: settings.selectedModelFileURL.path)
-        showingModelSetup = !isModelReady
+    func refreshModelState() {
+        let activeDownloadIdentifier = downloadProgress?.modelIdentifier
+
+        modelStates = ModelPreset.preferredOrder.map { preset in
+            let fileURL = preset.fileURL
+            let isInstalled = FileManager.default.fileExists(atPath: fileURL.path)
+            let isSelected = settings.selectedModelURL?.standardizedFileURL == fileURL.standardizedFileURL
+            let isDownloading = activeDownloadIdentifier == preset.rawValue
+
+            return ManagedModelState(
+                preset: preset,
+                fileURL: fileURL,
+                isInstalled: isInstalled,
+                isSelected: isSelected,
+                isDownloading: isDownloading
+            )
+        }
+
+        isModelReady = selectedModelState?.isInstalled == true
+        needsModelSetup = !modelStates.contains(where: \.isInstalled)
+
+        if needsModelSetup {
+            showingModelSetup = true
+        }
     }
 
     func requestAccessibilityPrompt() {
         permissionManager.requestAccessibilityAccess()
     }
 
-    func downloadModel(_ preset: ModelPreset) {
+    func activateModel(_ preset: ModelPreset) {
+        refreshModelState()
+
+        guard let state = modelStates.first(where: { $0.preset == preset }) else {
+            return
+        }
+
+        guard state.isInstalled else {
+            lastErrorMessage = "\(preset.title) is not installed yet."
+            showingModelSetup = true
+            return
+        }
+
         lastErrorMessage = nil
-        downloadProgress = nil
+        settings.setSelectedModelURL(state.fileURL)
+        resetLoadedModel()
+        refreshModelState()
+        logger.info("Activated model at \(state.fileURL.path, privacy: .public)")
+    }
+
+    func downloadAndActivateModel(_ preset: ModelPreset) {
+        lastErrorMessage = nil
+
+        if let state = modelStates.first(where: { $0.preset == preset }), state.isInstalled {
+            activateModel(preset)
+            return
+        }
 
         Task {
             do {
                 let downloadedURL = try await modelDownloadClient.download(preset: preset) { [weak self] progress in
                     await MainActor.run {
                         self?.downloadProgress = progress
+                        self?.refreshModelState()
                     }
                 }
 
                 await MainActor.run {
-                    self.settings.selectedModelIdentifier = preset.rawValue
+                    self.settings.setSelectedModelURL(downloadedURL)
                     self.downloadProgress = nil
+                    self.resetLoadedModel()
+                    self.refreshModelState()
                     self.showingModelSetup = false
-                    self.isModelReady = true
-                    self.hasWarmedUpBridge = false
-                    self.bridge = nil
                     self.lastErrorMessage = nil
                     self.logger.info("Downloaded model to \(downloadedURL.path, privacy: .public)")
                 }
             } catch {
                 await MainActor.run {
+                    self.downloadProgress = nil
+                    self.refreshModelState()
+                    self.showingModelSetup = true
                     self.lastErrorMessage = error.localizedDescription
                 }
             }
@@ -182,9 +308,34 @@ final class TranscriptionCoordinator: ObservableObject {
     }
 
     func reloadModel() {
+        resetLoadedModel()
+        resolveSelectedModel()
+        refreshModelState()
+    }
+
+    private func resetLoadedModel() {
         bridge = nil
         hasWarmedUpBridge = false
-        refreshModelAvailability()
+    }
+
+    private func resolveSelectedModel() {
+        let fileManager = FileManager.default
+        let installedModelURLsByPreset = Dictionary(uniqueKeysWithValues: ModelPreset.preferredOrder.compactMap { preset in
+            let fileURL = preset.fileURL
+            return fileManager.fileExists(atPath: fileURL.path) ? (preset, fileURL) : nil
+        })
+
+        let resolvedModelURL = ModelSelectionResolver.resolveSelectedModelURL(
+            currentSelectedURL: settings.selectedModelURL,
+            legacyPreset: settings.legacySelectedModelPreset,
+            installedModelURLsByPreset: installedModelURLsByPreset
+        )
+
+        settings.setSelectedModelURL(resolvedModelURL)
+
+        if resolvedModelURL != nil {
+            settings.markLegacyModelSelectionMigrated()
+        }
     }
 
     private func wireAudioCapture() {
@@ -197,11 +348,12 @@ final class TranscriptionCoordinator: ObservableObject {
 
     private func configureHotKey() {
         hotKeyController.onPress = { [weak self] in
-            guard let self else { return }
-            if !self.isRecording {
-                Task {
-                    await self.startRecording()
-                }
+            guard let self, self.canStartRecording else {
+                return
+            }
+
+            Task {
+                await self.startRecording()
             }
         }
 
@@ -317,17 +469,28 @@ final class TranscriptionCoordinator: ObservableObject {
     }
 
     private func ensureBridgeLoaded() async throws -> WhisperBridge {
-        refreshModelAvailability()
+        resolveSelectedModel()
+        refreshModelState()
+
+        guard downloadProgress == nil else {
+            throw WhisperBridgeError.modelDownloadInProgress
+        }
+
+        guard let selectedModelURL = settings.selectedModelURL else {
+            showingModelSetup = true
+            throw WhisperBridgeError.noModelSelected
+        }
+
         guard isModelReady else {
             showingModelSetup = true
-            throw WhisperBridgeError.modelNotFound(settings.selectedModelFileURL.path)
+            throw WhisperBridgeError.modelNotFound(selectedModelURL.path)
         }
 
         if let bridge {
             return bridge
         }
 
-        let bridge = try WhisperBridge(modelPath: settings.selectedModelFileURL.path)
+        let bridge = try WhisperBridge(modelPath: selectedModelURL.path)
         self.bridge = bridge
 
         if !hasWarmedUpBridge {
@@ -360,8 +523,20 @@ final class TranscriptionCoordinator: ObservableObject {
             return
         }
 
+        permissionManager.refresh()
         clipboardInjector.inject(trimmed, autoPaste: settings.injectAtCursor)
         hudOverlayController.show(message: settings.injectAtCursor && permissionManager.accessibilityAuthorized ? "Transcript inserted" : "Transcript copied")
     }
 
+    private func recordingUnavailableMessage() -> String {
+        if downloadProgress != nil {
+            return "Wait for the current model download to finish before recording."
+        }
+
+        if !isModelReady {
+            return "Download or select a Whisper model before recording."
+        }
+
+        return "Wait for the current transcription to finish before starting another recording."
+    }
 }

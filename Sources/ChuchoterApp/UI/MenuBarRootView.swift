@@ -7,12 +7,15 @@ struct MenuBarRootView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 12) {
-                RecordButton(isRecording: coordinator.isRecording) {
+                RecordButton(
+                    isRecording: coordinator.isRecording,
+                    isDisabled: coordinator.recordingState == .transcribing
+                ) {
                     coordinator.toggleRecording()
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(coordinator.isRecording ? "Recording…" : "Ready")
+                    Text(titleLine)
                         .font(.headline)
 
                     Text(statusLine)
@@ -35,11 +38,15 @@ struct MenuBarRootView: View {
                 }
 
                 Button {
-                    showingSettings = true
+                    showingSettings.toggle()
                 } label: {
                     Image(systemName: "gearshape")
                 }
                 .buttonStyle(.borderless)
+                .popover(isPresented: $showingSettings, arrowEdge: .top) {
+                    SettingsView(settings: coordinator.appSettings, coordinator: coordinator)
+                        .frame(width: 780, height: 560)
+                }
             }
 
             if let error = coordinator.lastErrorMessage {
@@ -73,7 +80,7 @@ struct MenuBarRootView: View {
 
             if let progress = coordinator.downloadProgress {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Downloading \(progress.modelIdentifier)")
+                    Text("Downloading \(progress.preset?.title ?? progress.modelIdentifier)")
                         .font(.subheadline.weight(.semibold))
                     ProgressView(value: progress.fractionCompleted)
                     Text(String(format: "%.1f MB / %.1f MB", progress.downloadedMegabytes, progress.totalMegabytes))
@@ -112,10 +119,6 @@ struct MenuBarRootView: View {
             ModelSetupView(coordinator: coordinator)
                 .frame(width: 520, height: 360)
         }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView(settings: coordinator.appSettings, coordinator: coordinator)
-                .frame(width: 460, height: 420)
-        }
     }
 
     private var statusLine: String {
@@ -123,11 +126,26 @@ struct MenuBarRootView: View {
             return "Transcribing audio chunks"
         }
 
-        if coordinator.appSettings.selectedModelPreset == nil {
+        if let progress = coordinator.downloadProgress {
+            return "Downloading \(progress.preset?.title ?? progress.modelIdentifier)"
+        }
+
+        guard let selectedModel = coordinator.selectedModelState else {
             return "Choose a model to begin"
         }
 
-        return "Model: \(coordinator.appSettings.selectedModelIdentifier)"
+        return "Model: \(selectedModel.preset.title)"
+    }
+
+    private var titleLine: String {
+        switch coordinator.recordingState {
+        case .idle:
+            return "Ready"
+        case .recording:
+            return "Recording…"
+        case .transcribing:
+            return "Transcribing…"
+        }
     }
 }
 
@@ -150,6 +168,7 @@ private struct PermissionBanner: View {
 
 private struct RecordButton: View {
     let isRecording: Bool
+    let isDisabled: Bool
     let action: () -> Void
 
     @State private var animatePulse = false
@@ -167,11 +186,13 @@ private struct RecordButton: View {
                     )
 
                 Circle()
-                    .fill(isRecording ? Color.red : Color.accentColor)
+                    .fill(isRecording ? Color.red : isDisabled ? Color.secondary : Color.accentColor)
                     .frame(width: 20, height: 20)
             }
         }
         .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.6 : 1)
         .onAppear {
             animatePulse = true
         }
