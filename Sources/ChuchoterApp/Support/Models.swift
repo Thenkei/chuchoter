@@ -27,6 +27,7 @@ struct TranscriptionBannerState: Equatable, Identifiable, Sendable {
         case microphoneDenied
         case modelMissing
         case launchAtLoginFailure
+        case hotKeyRegistrationFailure
         case inferenceFailure
     }
 

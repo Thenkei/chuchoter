@@ -62,7 +62,7 @@ final class AudioCapture: NSObject, AudioCapturing {
             return readyChunks
         }
 
-        func flush(minimumFrameCount: Int = 8_000) -> [Float]? {
+        func flush(minimumFrameCount: Int = 1_600) -> [Float]? {
             guard availableFrameCount >= minimumFrameCount else {
                 reset()
                 return nil
@@ -172,11 +172,13 @@ final class AudioCapture: NSObject, AudioCapturing {
     }
 
     func flushRemainingSamples() -> [Float]? {
-        guard let remainingSamples = accumulator.flush(),
-              rms(remainingSamples) >= configuration.silenceThreshold else {
+        guard let remainingSamples = accumulator.flush() else {
             return nil
         }
 
+        logger.notice(
+            "Flushing tail audio with \(remainingSamples.count) samples and rms \(self.rms(remainingSamples), privacy: .public)"
+        )
         return remainingSamples
     }
 
@@ -246,8 +248,16 @@ final class AudioCapture: NSObject, AudioCapturing {
 
         let frameCount = Int(convertedBuffer.frameLength)
         let samples = Array(UnsafeBufferPointer(start: channelData, count: frameCount))
+        let readyChunks = accumulator.append(samples)
 
-        for chunk in accumulator.append(samples) where rms(chunk) >= configuration.silenceThreshold {
+        if !readyChunks.isEmpty {
+            let chunkSummaries = readyChunks.map { chunk in
+                "(\(chunk.count) samples, rms \(self.rms(chunk)))"
+            }.joined(separator: ", ")
+            logger.notice("Prepared audio chunks for transcription: \(chunkSummaries, privacy: .public)")
+        }
+
+        for chunk in readyChunks {
             onChunkReady?(chunk)
         }
     }

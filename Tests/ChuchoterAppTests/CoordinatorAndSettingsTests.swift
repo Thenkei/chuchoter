@@ -231,6 +231,120 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         XCTAssertTrue(clipboard.injectedTexts.isEmpty)
     }
 
+    @MainActor
+    func testPrepareForLaunchDoesNotPromptForMicrophoneAccess() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let permissionManager = FakePermissionManager(status: .notDetermined)
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: permissionManager
+        )
+
+        await coordinator.prepareForLaunch()
+
+        XCTAssertEqual(permissionManager.requestMicrophoneAccessCallCount, 0)
+    }
+
+    @MainActor
+    func testCoordinatorPersistsOneHistoryRecordPerCompletedSession() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let historyStore = InMemoryHistoryStore()
+        let capture = FakeAudioCapture()
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "hello",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                ),
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "world",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                ),
+            ]
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            historyStore: historyStore,
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge)
+        )
+
+        await coordinator.startRecording()
+        capture.emitChunk([0.2, 0.3, 0.4])
+        capture.emitChunk([0.5, 0.6, 0.7])
+        try await eventually {
+            coordinator.transcript == "hello\nworld" && !coordinator.isInferencing
+        }
+
+        coordinator.stopRecording(shouldInjectResult: false)
+
+        XCTAssertEqual(coordinator.history.count, 1)
+        XCTAssertEqual(coordinator.history.first?.text, "hello world")
+        XCTAssertEqual(historyStore.records.count, 1)
+        XCTAssertEqual(historyStore.records.first?.text, "hello world")
+    }
+
+    @MainActor
+    func testCoordinatorFinalizesQueuedSessionWithoutAutoPaste() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let historyStore = InMemoryHistoryStore()
+        let capture = FakeAudioCapture()
+        capture.flushedSamples = [0.2, 0.3, 0.4]
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "queued result",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                )
+            ]
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            historyStore: historyStore,
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge)
+        )
+
+        await coordinator.startRecording()
+        coordinator.stopRecording(shouldInjectResult: false)
+
+        try await eventually {
+            coordinator.history.first?.text == "queued result" && coordinator.recordingState == .idle
+        }
+
+        XCTAssertEqual(historyStore.records.first?.text, "queued result")
+    }
+
+    @MainActor
+    func testCoordinatorSurfacesHotKeyRegistrationFailure() throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            hotKeyController: FakeHotKeyController(error: TestError.hotKeyRegistrationFailed),
+            registerHotKeyOnInit: true
+        )
+
+        XCTAssertEqual(coordinator.activeBannerState?.kind, .hotKeyRegistrationFailure)
+    }
+
     private func makeDefaults() throws -> UserDefaults {
         let suiteName = "chuchoter.coordinator.tests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -259,7 +373,9 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         capture: FakeAudioCapture = FakeAudioCapture(),
         bridgeFactory: FakeWhisperBridgeFactory = FakeWhisperBridgeFactory(bridge: FakeWhisperBridge()),
         clipboardInjector: FakeClipboardInjector = FakeClipboardInjector(),
-        hudOverlayController: FakeHUDPresenter = FakeHUDPresenter()
+        hudOverlayController: FakeHUDPresenter = FakeHUDPresenter(),
+        hotKeyController: any HotKeyControlling = FakeHotKeyController(),
+        registerHotKeyOnInit: Bool = false
     ) -> TranscriptionCoordinator {
         TranscriptionCoordinator(
             settings: settings,
@@ -269,9 +385,9 @@ final class CoordinatorAndSettingsTests: XCTestCase {
             bridgeFactory: bridgeFactory,
             clipboardInjector: clipboardInjector,
             hudOverlayController: hudOverlayController,
-            hotKeyController: GlobalHotKeyController(),
+            hotKeyController: hotKeyController,
             capture: capture,
-            registerHotKeyOnInit: false
+            registerHotKeyOnInit: registerHotKeyOnInit
         )
     }
 
@@ -298,6 +414,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
 private enum TestError: LocalizedError {
     case launchAtLoginFailed
     case inferenceFailed
+    case hotKeyRegistrationFailed
 
     var errorDescription: String? {
         switch self {
@@ -305,6 +422,8 @@ private enum TestError: LocalizedError {
             return "Launch at login failed"
         case .inferenceFailed:
             return "Inference failed"
+        case .hotKeyRegistrationFailed:
+            return "Hotkey registration failed"
         }
     }
 }
@@ -334,6 +453,7 @@ private final class FakeLaunchAtLoginController: LaunchAtLoginControlling {
 @MainActor
 private final class FakePermissionManager: PermissionManaging {
     private let status: AVAuthorizationStatus
+    private(set) var requestMicrophoneAccessCallCount = 0
 
     var microphoneStatus: AVAuthorizationStatus { status }
     var microphoneAuthorized: Bool { status == .authorized }
@@ -344,7 +464,10 @@ private final class FakePermissionManager: PermissionManaging {
     }
 
     func refresh() {}
-    func requestMicrophoneAccess() async -> Bool { microphoneAuthorized }
+    func requestMicrophoneAccess() async -> Bool {
+        requestMicrophoneAccessCallCount += 1
+        return microphoneAuthorized
+    }
     func requestAccessibilityAccess() {}
     func openMicrophoneSettings() {}
 }
@@ -363,6 +486,25 @@ private final class FakeAudioCapture: AudioCapturing {
     func emitChunk(_ chunk: [Float]) {
         onChunkReady?(chunk)
     }
+}
+
+private final class FakeHotKeyController: HotKeyControlling {
+    private let error: Error?
+
+    var onPress: (@MainActor () -> Void)?
+    var onRelease: (@MainActor () -> Void)?
+
+    init(error: Error? = nil) {
+        self.error = error
+    }
+
+    func registerDefaultHotKey() throws {
+        if let error {
+            throw error
+        }
+    }
+
+    func unregister() {}
 }
 
 private actor FakeWhisperBridge: WhisperTranscribing {

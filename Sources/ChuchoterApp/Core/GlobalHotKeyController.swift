@@ -1,14 +1,28 @@
 import Carbon
 import Foundation
 
-final class GlobalHotKeyController: @unchecked Sendable {
+enum GlobalHotKeyError: LocalizedError {
+    case installEventHandlerFailed(OSStatus)
+    case registerEventHotKeyFailed(OSStatus)
+
+    var errorDescription: String? {
+        switch self {
+        case let .installEventHandlerFailed(status):
+            return "The global hotkey event handler could not be installed (OSStatus \(status))."
+        case let .registerEventHotKeyFailed(status):
+            return "The global hotkey Cmd + Shift + Space could not be registered (OSStatus \(status))."
+        }
+    }
+}
+
+final class GlobalHotKeyController: @unchecked Sendable, HotKeyControlling {
     private var eventHandlerRef: EventHandlerRef?
     private var hotKeyRef: EventHotKeyRef?
 
     var onPress: (@MainActor () -> Void)?
     var onRelease: (@MainActor () -> Void)?
 
-    func registerDefaultHotKey() {
+    func registerDefaultHotKey() throws {
         unregister()
 
         var eventTypes = [
@@ -43,11 +57,11 @@ final class GlobalHotKeyController: @unchecked Sendable {
         )
 
         guard status == noErr else {
-            return
+            throw GlobalHotKeyError.installEventHandlerFailed(status)
         }
 
         let hotKeyID = EventHotKeyID(signature: OSType(0x43485543), id: 1) // "CHUC"
-        RegisterEventHotKey(
+        let registrationStatus = RegisterEventHotKey(
             UInt32(kVK_Space),
             UInt32(cmdKey | shiftKey),
             hotKeyID,
@@ -55,6 +69,11 @@ final class GlobalHotKeyController: @unchecked Sendable {
             0,
             &hotKeyRef
         )
+
+        guard registrationStatus == noErr else {
+            unregister()
+            throw GlobalHotKeyError.registerEventHotKeyFailed(registrationStatus)
+        }
     }
 
     func unregister() {

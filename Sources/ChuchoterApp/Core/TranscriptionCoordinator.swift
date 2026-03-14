@@ -20,13 +20,14 @@ final class TranscriptionCoordinator: ObservableObject {
     private let bridgeFactory: any WhisperBridgeFactory
     private let clipboardInjector: any ClipboardInjecting
     private let hudOverlayController: any HUDPresenting
-    private let hotKeyController: GlobalHotKeyController
+    private let hotKeyController: any HotKeyControlling
 
     private var bridge: (any WhisperTranscribing)?
     private var capture: any AudioCapturing
     private var queuedChunks: [[Float]] = []
     private var isProcessingQueue = false
     private var sessionTranscript = ""
+    private var didPersistSessionHistory = false
     private var hasWarmedUpBridge = false
     private var hasPreparedForLaunch = false
     private var wakeObserver: NSObjectProtocol?
@@ -49,7 +50,7 @@ final class TranscriptionCoordinator: ObservableObject {
         bridgeFactory: any WhisperBridgeFactory = DefaultWhisperBridgeFactory(),
         clipboardInjector: any ClipboardInjecting = ClipboardInjector(),
         hudOverlayController: any HUDPresenting = HUDOverlayController(),
-        hotKeyController: GlobalHotKeyController = GlobalHotKeyController(),
+        hotKeyController: any HotKeyControlling = GlobalHotKeyController(),
         capture: (any AudioCapturing)? = nil,
         registerHotKeyOnInit: Bool = true
     ) {
@@ -77,7 +78,12 @@ final class TranscriptionCoordinator: ObservableObject {
         restoreHistory()
         wireAudioCapture()
         if registerHotKeyOnInit {
-            configureHotKey()
+            do {
+                try configureHotKey()
+            } catch {
+                logger.error("Failed to register global hotkey: \(error.localizedDescription, privacy: .public)")
+                bannerState = Self.makeHotKeyFailureBanner(message: error.localizedDescription)
+            }
         }
         refreshModelState()
         observeWakeNotifications()
@@ -162,11 +168,6 @@ final class TranscriptionCoordinator: ObservableObject {
         resolveSelectedModel()
         refreshModelState()
 
-        if permissionManager.microphoneStatus == .notDetermined {
-            _ = await permissionManager.requestMicrophoneAccess()
-            objectWillChange.send()
-        }
-
         guard isModelReady else {
             if needsModelSetup {
                 showingModelSetup = true
@@ -206,6 +207,7 @@ final class TranscriptionCoordinator: ObservableObject {
 
         bannerState = nil
         sessionTranscript = ""
+        didPersistSessionHistory = false
         capture.updateConfiguration(.init(durationSeconds: settings.chunkDurationSeconds, silenceThreshold: settings.silenceThreshold))
 
         guard await ensureMicrophoneAccess() else {
@@ -234,10 +236,8 @@ final class TranscriptionCoordinator: ObservableObject {
             finalizeSessionInjectionIfNeeded(shouldInject: shouldInjectResult)
         } else {
             recordingState = .transcribing
-            if shouldInjectResult {
-                Task {
-                    await waitForQueueAndInject()
-                }
+            Task {
+                await waitForQueueAndFinalize(shouldInject: shouldInjectResult)
             }
         }
     }
@@ -449,7 +449,7 @@ final class TranscriptionCoordinator: ObservableObject {
         }
     }
 
-    private func configureHotKey() {
+    private func configureHotKey() throws {
         hotKeyController.onPress = { [weak self] in
             guard let self, self.canStartRecording else {
                 return
@@ -465,7 +465,7 @@ final class TranscriptionCoordinator: ObservableObject {
             self.stopRecording(shouldInjectResult: self.settings.injectAtCursor)
         }
 
-        hotKeyController.registerDefaultHotKey()
+        try hotKeyController.registerDefaultHotKey()
     }
 
     private func observeWakeNotifications() {
@@ -523,7 +523,12 @@ final class TranscriptionCoordinator: ObservableObject {
                     )
                 )
 
+                logger.notice(
+                    "Transcription finished for chunk with \(chunk.count) samples. Text length: \(result.text.count). Text: \(result.text, privacy: .public)"
+                )
+
                 guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    logger.notice("Transcription result was empty after trimming whitespace")
                     continue
                 }
 
@@ -547,10 +552,6 @@ final class TranscriptionCoordinator: ObservableObject {
         } else {
             sessionTranscript += " " + text
         }
-
-        history.insert(TranscriptRecord(id: UUID(), createdAt: Date(), text: text), at: 0)
-        history = Array(history.prefix(50))
-        persistHistory()
     }
 
     private func restoreHistory() {
@@ -604,20 +605,26 @@ final class TranscriptionCoordinator: ObservableObject {
         return granted
     }
 
-    private func waitForQueueAndInject() async {
+    private func waitForQueueAndFinalize(shouldInject: Bool) async {
         while isProcessingQueue || !queuedChunks.isEmpty {
             try? await Task.sleep(for: .milliseconds(150))
         }
 
-        finalizeSessionInjectionIfNeeded(shouldInject: true)
+        finalizeSessionInjectionIfNeeded(shouldInject: shouldInject)
     }
 
     private func finalizeSessionInjectionIfNeeded(shouldInject: Bool) {
         let trimmed = sessionTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
+            logger.notice("Finalizing session without transcript content")
             hudOverlayController.show(message: "No speech detected")
             return
         }
+
+        persistSessionHistoryIfNeeded(text: trimmed)
+        logger.notice(
+            "Finalizing session transcript. shouldInject=\(shouldInject, privacy: .public) length=\(trimmed.count) text=\(trimmed, privacy: .public)"
+        )
 
         guard shouldInject else {
             return
@@ -625,6 +632,9 @@ final class TranscriptionCoordinator: ObservableObject {
 
         permissionManager.refresh()
         clipboardInjector.inject(trimmed, autoPaste: settings.injectAtCursor)
+        logger.notice(
+            "Clipboard injection attempted. autoPaste=\(self.settings.injectAtCursor, privacy: .public) accessibilityAuthorized=\(self.permissionManager.accessibilityAuthorized, privacy: .public)"
+        )
         hudOverlayController.show(message: settings.injectAtCursor && permissionManager.accessibilityAuthorized ? "Transcript inserted" : "Transcript copied")
     }
 
@@ -711,9 +721,21 @@ final class TranscriptionCoordinator: ObservableObject {
     private func handleCaptureFailure(_ error: Error) {
         queuedChunks.removeAll()
         isProcessingQueue = false
+        persistSessionHistoryIfNeeded(text: sessionTranscript.trimmingCharacters(in: .whitespacesAndNewlines))
         sessionTranscript = ""
         recordingState = .idle
         presentBanner(for: error)
+    }
+
+    private func persistSessionHistoryIfNeeded(text: String) {
+        guard !text.isEmpty, !didPersistSessionHistory else {
+            return
+        }
+
+        history.insert(TranscriptRecord(id: UUID(), createdAt: Date(), text: text), at: 0)
+        history = Array(history.prefix(50))
+        persistHistory()
+        didPersistSessionHistory = true
     }
 
     private static func makeInferenceFailureBanner(message: String) -> TranscriptionBannerState {
@@ -721,6 +743,16 @@ final class TranscriptionCoordinator: ObservableObject {
             kind: .inferenceFailure,
             tone: .error,
             title: "Transcription failed",
+            message: message,
+            action: nil
+        )
+    }
+
+    private static func makeHotKeyFailureBanner(message: String) -> TranscriptionBannerState {
+        TranscriptionBannerState(
+            kind: .hotKeyRegistrationFailure,
+            tone: .warning,
+            title: "Global hotkey is unavailable",
             message: message,
             action: nil
         )

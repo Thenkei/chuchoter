@@ -88,6 +88,14 @@ protocol AudioCapturing: AnyObject {
     func requestRestart(reason: AudioCapture.RestartReason)
 }
 
+protocol HotKeyControlling: AnyObject {
+    var onPress: (@MainActor () -> Void)? { get set }
+    var onRelease: (@MainActor () -> Void)? { get set }
+
+    func registerDefaultHotKey() throws
+    func unregister()
+}
+
 protocol WhisperTranscribing: Sendable {
     func warmUp() async throws
     func transcribe(_ request: WhisperTranscriptionRequest) async throws -> WhisperTranscriptionResult
