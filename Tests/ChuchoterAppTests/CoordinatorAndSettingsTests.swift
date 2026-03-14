@@ -1,0 +1,433 @@
+import AVFoundation
+import Foundation
+import XCTest
+@testable import ChuchoterApp
+
+final class CoordinatorAndSettingsTests: XCTestCase {
+    private var temporaryRootDirectory: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        temporaryRootDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("chuchoter-coordinator-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryRootDirectory, withIntermediateDirectories: true)
+        setenv("CHUCHOTER_APP_SUPPORT_PATH", temporaryRootDirectory.path, 1)
+        try AppPaths.ensureDirectoriesExist()
+    }
+
+    override func tearDownWithError() throws {
+        unsetenv("CHUCHOTER_APP_SUPPORT_PATH")
+
+        if let temporaryRootDirectory {
+            try? FileManager.default.removeItem(at: temporaryRootDirectory)
+        }
+
+        temporaryRootDirectory = nil
+        try super.tearDownWithError()
+    }
+
+    @MainActor
+    func testAppSettingsUsesLaunchAtLoginControllerState() throws {
+        let defaults = try makeDefaults()
+        defaults.set(false, forKey: "launch_at_login")
+        let controller = FakeLaunchAtLoginController(isEnabled: true)
+
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: controller)
+
+        XCTAssertTrue(settings.launchAtLogin)
+        XCTAssertEqual(defaults.object(forKey: "launch_at_login") as? Bool, true)
+    }
+
+    @MainActor
+    func testAppSettingsReadsPersistedShortChunkDuration() throws {
+        let defaults = try makeDefaults()
+        defaults.set(1.0, forKey: "chunk_duration_seconds")
+
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
+
+        XCTAssertEqual(settings.chunkDurationSeconds, 1.0)
+    }
+
+    @MainActor
+    func testAppSettingsPersistsLaunchAtLoginAfterSuccessfulUpdate() throws {
+        let defaults = try makeDefaults()
+        let controller = FakeLaunchAtLoginController(isEnabled: false)
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: controller)
+
+        try settings.setLaunchAtLoginEnabled(true)
+
+        XCTAssertTrue(settings.launchAtLogin)
+        XCTAssertEqual(controller.lastRequestedValue, true)
+        XCTAssertEqual(defaults.object(forKey: "launch_at_login") as? Bool, true)
+    }
+
+    @MainActor
+    func testAppSettingsDoesNotPersistLaunchAtLoginOnFailure() throws {
+        let defaults = try makeDefaults()
+        let controller = FakeLaunchAtLoginController(isEnabled: false, error: TestError.launchAtLoginFailed)
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: controller)
+
+        XCTAssertThrowsError(try settings.setLaunchAtLoginEnabled(true))
+        XCTAssertFalse(settings.launchAtLogin)
+        XCTAssertNil(defaults.object(forKey: "launch_at_login"))
+    }
+
+    func testUserDefaultsTranscriptHistoryStoreCapsAndClearsHistory() throws {
+        let defaults = try makeDefaults()
+        let store = UserDefaultsTranscriptHistoryStore(defaults: defaults, limit: 50)
+        let records = (0..<60).map { index in
+            TranscriptRecord(id: UUID(), createdAt: Date(timeIntervalSince1970: TimeInterval(index)), text: "record-\(index)")
+        }
+
+        store.save(records)
+
+        XCTAssertEqual(store.load().count, 50)
+
+        store.clear()
+
+        XCTAssertTrue(store.load().isEmpty)
+    }
+
+    @MainActor
+    func testCoordinatorShowsMicrophoneDeniedBanner() throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .denied)
+        )
+
+        coordinator.onAppear()
+
+        XCTAssertEqual(coordinator.activeBannerState?.kind, .microphoneDenied)
+        XCTAssertEqual(coordinator.activeBannerState?.action?.kind, .openMicrophoneSettings)
+    }
+
+    @MainActor
+    func testCoordinatorShowsModelMissingBannerWhenRecordingWithoutInstalledModel() throws {
+        let defaults = try makeDefaults()
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized)
+        )
+
+        coordinator.toggleRecording()
+
+        XCTAssertEqual(coordinator.activeBannerState?.kind, .modelMissing)
+        XCTAssertEqual(coordinator.activeBannerState?.action?.kind, .openModelSetup)
+        XCTAssertTrue(coordinator.showingModelSetup)
+    }
+
+    @MainActor
+    func testCoordinatorSurfacesLaunchAtLoginFailureBanner() throws {
+        let defaults = try makeDefaults()
+        let settings = AppSettings(
+            defaults: defaults,
+            launchAtLoginController: FakeLaunchAtLoginController(isEnabled: false, error: TestError.launchAtLoginFailed)
+        )
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized)
+        )
+
+        coordinator.updateLaunchAtLogin(true)
+
+        XCTAssertEqual(coordinator.activeBannerState?.kind, .launchAtLoginFailure)
+        XCTAssertEqual(coordinator.activeBannerState?.action?.kind, .retryLaunchAtLogin(true))
+        XCTAssertFalse(settings.launchAtLogin)
+    }
+
+    @MainActor
+    func testCoordinatorSurfacesInferenceFailureWithoutMutatingTranscriptHistory() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let historyStore = InMemoryHistoryStore()
+        let capture = FakeAudioCapture()
+        let bridge = FakeWhisperBridge(responses: [.failure(TestError.inferenceFailed)])
+        let clipboard = FakeClipboardInjector()
+        let hud = FakeHUDPresenter()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            historyStore: historyStore,
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge),
+            clipboardInjector: clipboard,
+            hudOverlayController: hud
+        )
+
+        await coordinator.startRecording()
+        capture.emitChunk([0.2, 0.3, 0.4])
+        try await eventually {
+            coordinator.activeBannerState?.kind == .inferenceFailure
+        }
+
+        XCTAssertTrue(coordinator.transcript.isEmpty)
+        XCTAssertTrue(coordinator.history.isEmpty)
+        XCTAssertTrue(historyStore.records.isEmpty)
+        XCTAssertTrue(clipboard.injectedTexts.isEmpty)
+    }
+
+    @MainActor
+    func testCoordinatorIgnoresEmptyTranscriptionResults() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let historyStore = InMemoryHistoryStore()
+        let capture = FakeAudioCapture()
+        let bridge = FakeWhisperBridge(
+            responses: [
+                .success(
+                    WhisperTranscriptionResult(
+                        text: "",
+                        segments: [],
+                        duration: 1,
+                        encodeMilliseconds: 1,
+                        decodeMilliseconds: 1
+                    )
+                )
+            ]
+        )
+        let clipboard = FakeClipboardInjector()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            historyStore: historyStore,
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: bridge),
+            clipboardInjector: clipboard,
+            hudOverlayController: FakeHUDPresenter()
+        )
+
+        await coordinator.startRecording()
+        capture.emitChunk([0.2, 0.3, 0.4])
+        try await eventually {
+            !coordinator.isInferencing
+        }
+        coordinator.stopRecording(shouldInjectResult: false)
+
+        XCTAssertTrue(coordinator.transcript.isEmpty)
+        XCTAssertTrue(coordinator.history.isEmpty)
+        XCTAssertTrue(historyStore.records.isEmpty)
+        XCTAssertTrue(clipboard.injectedTexts.isEmpty)
+    }
+
+    @MainActor
+    func testStoppingSilentSessionShowsNoSpeechDetectedWithoutClipboardWrite() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let capture = FakeAudioCapture()
+        let clipboard = FakeClipboardInjector()
+        let hud = FakeHUDPresenter()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            capture: capture,
+            bridgeFactory: FakeWhisperBridgeFactory(bridge: FakeWhisperBridge()),
+            clipboardInjector: clipboard,
+            hudOverlayController: hud
+        )
+
+        await coordinator.startRecording()
+        coordinator.stopRecording(shouldInjectResult: true)
+
+        XCTAssertEqual(hud.messages.last, "No speech detected")
+        XCTAssertTrue(clipboard.injectedTexts.isEmpty)
+    }
+
+    private func makeDefaults() throws -> UserDefaults {
+        let suiteName = "chuchoter.coordinator.tests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            throw XCTSkip("Unable to create isolated UserDefaults suite")
+        }
+
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+
+    @MainActor
+    private func makeSettingsWithInstalledModel() throws -> AppSettings {
+        let defaults = try makeDefaults()
+        let modelURL = ModelPreset.mediumQ5.fileURL
+        try Data("test-model".utf8).write(to: modelURL)
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
+        settings.setSelectedModelURL(modelURL)
+        return settings
+    }
+
+    @MainActor
+    private func makeCoordinator(
+        settings: AppSettings,
+        permissionManager: FakePermissionManager,
+        historyStore: InMemoryHistoryStore = InMemoryHistoryStore(),
+        capture: FakeAudioCapture = FakeAudioCapture(),
+        bridgeFactory: FakeWhisperBridgeFactory = FakeWhisperBridgeFactory(bridge: FakeWhisperBridge()),
+        clipboardInjector: FakeClipboardInjector = FakeClipboardInjector(),
+        hudOverlayController: FakeHUDPresenter = FakeHUDPresenter()
+    ) -> TranscriptionCoordinator {
+        TranscriptionCoordinator(
+            settings: settings,
+            permissionManager: permissionManager,
+            modelDownloadClient: ModelDownloadClient(),
+            historyStore: historyStore,
+            bridgeFactory: bridgeFactory,
+            clipboardInjector: clipboardInjector,
+            hudOverlayController: hudOverlayController,
+            hotKeyController: GlobalHotKeyController(),
+            capture: capture,
+            registerHotKeyOnInit: false
+        )
+    }
+
+    @MainActor
+    private func eventually(
+        timeoutNanoseconds: UInt64 = 1_000_000_000,
+        pollIntervalNanoseconds: UInt64 = 20_000_000,
+        condition: @escaping @MainActor () -> Bool
+    ) async throws {
+        let deadline = DispatchTime.now().uptimeNanoseconds + timeoutNanoseconds
+
+        while DispatchTime.now().uptimeNanoseconds < deadline {
+            if condition() {
+                return
+            }
+
+            try await Task.sleep(nanoseconds: pollIntervalNanoseconds)
+        }
+
+        XCTFail("Condition was not satisfied before timeout")
+    }
+}
+
+private enum TestError: LocalizedError {
+    case launchAtLoginFailed
+    case inferenceFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .launchAtLoginFailed:
+            return "Launch at login failed"
+        case .inferenceFailed:
+            return "Inference failed"
+        }
+    }
+}
+
+private final class FakeLaunchAtLoginController: LaunchAtLoginControlling {
+    private let currentValue: Bool
+    private let error: Error?
+    private(set) var lastRequestedValue: Bool?
+
+    init(isEnabled: Bool = false, error: Error? = nil) {
+        self.currentValue = isEnabled
+        self.error = error
+    }
+
+    func isEnabled() -> Bool {
+        currentValue
+    }
+
+    func setEnabled(_ enabled: Bool) throws {
+        lastRequestedValue = enabled
+        if let error {
+            throw error
+        }
+    }
+}
+
+@MainActor
+private final class FakePermissionManager: PermissionManaging {
+    private let status: AVAuthorizationStatus
+
+    var microphoneStatus: AVAuthorizationStatus { status }
+    var microphoneAuthorized: Bool { status == .authorized }
+    var accessibilityAuthorized = true
+
+    init(status: AVAuthorizationStatus) {
+        self.status = status
+    }
+
+    func refresh() {}
+    func requestMicrophoneAccess() async -> Bool { microphoneAuthorized }
+    func requestAccessibilityAccess() {}
+    func openMicrophoneSettings() {}
+}
+
+private final class FakeAudioCapture: AudioCapturing {
+    var onChunkReady: (@Sendable ([Float]) -> Void)?
+    var onFailure: (@Sendable (Error) -> Void)?
+    var flushedSamples: [Float]?
+
+    func updateConfiguration(_ configuration: AudioCapture.ChunkConfiguration) {}
+    func start() throws {}
+    func stop() {}
+    func flushRemainingSamples() -> [Float]? { flushedSamples }
+    func requestRestart(reason: AudioCapture.RestartReason) {}
+
+    func emitChunk(_ chunk: [Float]) {
+        onChunkReady?(chunk)
+    }
+}
+
+private actor FakeWhisperBridge: WhisperTranscribing {
+    private var responses: [Result<WhisperTranscriptionResult, Error>]
+
+    init(responses: [Result<WhisperTranscriptionResult, Error>] = []) {
+        self.responses = responses
+    }
+
+    func warmUp() async throws {}
+
+    func transcribe(_ request: WhisperTranscriptionRequest) async throws -> WhisperTranscriptionResult {
+        if responses.isEmpty {
+            return WhisperTranscriptionResult(
+                text: "",
+                segments: [],
+                duration: 1,
+                encodeMilliseconds: 1,
+                decodeMilliseconds: 1
+            )
+        }
+
+        let response = responses.removeFirst()
+        return try response.get()
+    }
+}
+
+private struct FakeWhisperBridgeFactory: WhisperBridgeFactory {
+    let bridge: FakeWhisperBridge
+
+    func makeBridge(modelPath: String) throws -> any WhisperTranscribing {
+        bridge
+    }
+}
+
+@MainActor
+private final class FakeClipboardInjector: ClipboardInjecting {
+    private(set) var injectedTexts: [(text: String, autoPaste: Bool)] = []
+
+    func inject(_ text: String, autoPaste: Bool) {
+        injectedTexts.append((text, autoPaste))
+    }
+}
+
+@MainActor
+private final class FakeHUDPresenter: HUDPresenting {
+    private(set) var messages: [String] = []
+
+    func show(message: String) {
+        messages.append(message)
+    }
+}
+
+private final class InMemoryHistoryStore: TranscriptHistoryStore {
+    var records: [TranscriptRecord] = []
+
+    func load() -> [TranscriptRecord] {
+        records
+    }
+
+    func save(_ records: [TranscriptRecord]) {
+        self.records = records
+    }
+
+    func clear() {
+        records = []
+    }
+}

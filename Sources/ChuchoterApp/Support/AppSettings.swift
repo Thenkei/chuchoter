@@ -1,8 +1,5 @@
 import Foundation
 import OSLog
-#if canImport(ServiceManagement)
-import ServiceManagement
-#endif
 
 @MainActor
 final class AppSettings: ObservableObject {
@@ -18,6 +15,7 @@ final class AppSettings: ObservableObject {
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "settings")
     private let defaults: UserDefaults
+    private let launchAtLoginController: LaunchAtLoginControlling
     private var legacySelectedModelIdentifier: String?
 
     @Published var selectedModelPath: String? {
@@ -46,22 +44,28 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(injectAtCursor, forKey: Keys.injectAtCursor) }
     }
 
-    @Published var launchAtLogin: Bool {
-        didSet {
-            defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
-            configureLaunchAtLogin(enabled: launchAtLogin)
-        }
-    }
+    @Published private(set) var launchAtLogin: Bool
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        launchAtLoginController: LaunchAtLoginControlling = SMAppServiceLaunchAtLoginController()
+    ) {
         self.defaults = defaults
+        self.launchAtLoginController = launchAtLoginController
         self.selectedModelPath = defaults.string(forKey: Keys.selectedModelPath)
         self.legacySelectedModelIdentifier = defaults.string(forKey: Keys.selectedModel)
         self.languageSelection = LanguageSelection(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .auto
         self.chunkDurationSeconds = defaults.object(forKey: Keys.chunkDuration) as? Double ?? 10
         self.silenceThreshold = defaults.object(forKey: Keys.silenceThreshold) as? Double ?? 0.012
         self.injectAtCursor = defaults.object(forKey: Keys.injectAtCursor) as? Bool ?? true
-        self.launchAtLogin = defaults.object(forKey: Keys.launchAtLogin) as? Bool ?? false
+
+        let persistedLaunchAtLogin = defaults.object(forKey: Keys.launchAtLogin) as? Bool ?? false
+        let resolvedLaunchAtLogin = launchAtLoginController.isEnabled()
+        self.launchAtLogin = resolvedLaunchAtLogin
+
+        if persistedLaunchAtLogin != resolvedLaunchAtLogin {
+            defaults.set(resolvedLaunchAtLogin, forKey: Keys.launchAtLogin)
+        }
     }
 
     var selectedModelURL: URL? {
@@ -101,19 +105,14 @@ final class AppSettings: ObservableObject {
         defaults.removeObject(forKey: Keys.selectedModel)
     }
 
-    private func configureLaunchAtLogin(enabled: Bool) {
-#if canImport(ServiceManagement)
+    func setLaunchAtLoginEnabled(_ enabled: Bool) throws {
         do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
+            try launchAtLoginController.setEnabled(enabled)
+            launchAtLogin = enabled
+            defaults.set(enabled, forKey: Keys.launchAtLogin)
         } catch {
             logger.error("Failed to update launch at login: \(error.localizedDescription, privacy: .public)")
+            throw error
         }
-#else
-        logger.notice("ServiceManagement unavailable in this environment; launch-at-login toggle is a no-op")
-#endif
     }
 }

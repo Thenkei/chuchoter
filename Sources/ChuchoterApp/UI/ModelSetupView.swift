@@ -21,10 +21,10 @@ struct ModelSetupView: View {
                 DownloadProgressCard(progress: progress)
             }
 
-            if let error = coordinator.lastErrorMessage {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
+            if let banner = coordinator.activeBannerState {
+                TranscriptionBannerView(state: banner) { action in
+                    coordinator.performBannerAction(action)
+                }
             }
 
             HStack {

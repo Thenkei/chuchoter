@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import os.signpost
 
 #if canImport(whisper)
 import whisper
@@ -40,7 +41,7 @@ struct WhisperTranscriptionRequest: Sendable {
     let singleSegment: Bool
 }
 
-actor WhisperBridge {
+actor WhisperBridge: WhisperTranscribing {
     #if canImport(whisper)
     private final class ContextBox: @unchecked Sendable {
         let pointer: OpaquePointer
@@ -56,6 +57,7 @@ actor WhisperBridge {
     #endif
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "whisper")
+    private let signpostLog = OSLog(subsystem: "com.sinkneath.chuchoter", category: .pointsOfInterest)
     private let modelPath: String
 
 #if canImport(whisper)
@@ -65,16 +67,26 @@ actor WhisperBridge {
     init(modelPath: String) throws {
         self.modelPath = modelPath
 #if canImport(whisper)
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.begin, log: signpostLog, name: "WhisperContextInit", signpostID: signpostID, "%{public}s", modelPath)
+        defer {
+            os_signpost(.end, log: signpostLog, name: "WhisperContextInit", signpostID: signpostID)
+        }
         self.contextBox = ContextBox(pointer: try Self.makeContext(modelPath: modelPath, logger: logger))
 #endif
     }
 
-    func warmUp() throws {
+    func warmUp() async throws {
         let silentBuffer = [Float](repeating: 0, count: 16_000)
-        _ = try transcribe(WhisperTranscriptionRequest(samples: silentBuffer, languageCode: "en", singleSegment: true))
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.begin, log: signpostLog, name: "WhisperWarmUp", signpostID: signpostID)
+        defer {
+            os_signpost(.end, log: signpostLog, name: "WhisperWarmUp", signpostID: signpostID)
+        }
+        _ = try await transcribe(WhisperTranscriptionRequest(samples: silentBuffer, languageCode: "en", singleSegment: true))
     }
 
-    func transcribe(_ request: WhisperTranscriptionRequest) throws -> WhisperTranscriptionResult {
+    func transcribe(_ request: WhisperTranscriptionRequest) async throws -> WhisperTranscriptionResult {
         guard !request.samples.isEmpty else {
             throw WhisperBridgeError.emptyAudio
         }
@@ -83,6 +95,12 @@ actor WhisperBridge {
         try initializeContextIfNeeded()
         guard let context = contextBox?.pointer else {
             throw WhisperBridgeError.contextInitializationFailed(modelPath)
+        }
+
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.begin, log: signpostLog, name: "WhisperTranscribeChunk", signpostID: signpostID, "samples=%d", request.samples.count)
+        defer {
+            os_signpost(.end, log: signpostLog, name: "WhisperTranscribeChunk", signpostID: signpostID)
         }
 
         var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)

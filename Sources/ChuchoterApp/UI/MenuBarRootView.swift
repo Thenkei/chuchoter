@@ -3,6 +3,7 @@ import SwiftUI
 struct MenuBarRootView: View {
     @ObservedObject var coordinator: TranscriptionCoordinator
     @State private var showingSettings = false
+    @State private var showingHistory = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -49,27 +50,24 @@ struct MenuBarRootView: View {
                 }
             }
 
-            if let error = coordinator.lastErrorMessage {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            if let banner = coordinator.activeBannerState {
+                TranscriptionBannerView(state: banner) { action in
+                    coordinator.performBannerAction(action)
+                }
             }
 
-            if !coordinator.permissions.microphoneAuthorized {
+            if !coordinator.microphoneAuthorized && !coordinator.microphonePermissionRequiresSettings {
                 PermissionBanner(
                     title: "Microphone permission is required",
                     actionTitle: "Grant Access"
                 ) {
                     Task {
-                        _ = await coordinator.permissions.requestMicrophoneAccess()
+                        await coordinator.requestMicrophoneAccess()
                     }
                 }
             }
 
-            if coordinator.appSettings.injectAtCursor && !coordinator.permissions.accessibilityAuthorized {
+            if coordinator.appSettings.injectAtCursor && !coordinator.accessibilityAuthorized {
                 PermissionBanner(
                     title: "Accessibility permission is required for auto-paste",
                     actionTitle: "Open Prompt"
@@ -92,10 +90,53 @@ struct MenuBarRootView: View {
             }
 
             ScrollView {
-                Text(coordinator.transcript.isEmpty ? "Transcript will appear here." : coordinator.transcript)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(coordinator.transcript.isEmpty ? "Transcript will appear here." : coordinator.transcript)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    DisclosureGroup("Recent transcripts", isExpanded: $showingHistory) {
+                        if coordinator.recentHistory.isEmpty {
+                            Text("No recent transcripts yet.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 4)
+                        } else {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(coordinator.recentHistory) { record in
+                                    HStack(alignment: .top, spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(record.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                                .font(.caption.weight(.medium))
+                                                .foregroundStyle(.secondary)
+                                            Text(record.previewText)
+                                                .font(.footnote)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+
+                                        Button("Copy") {
+                                            coordinator.copyHistoryRecord(record)
+                                        }
+                                        .controlSize(.small)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+
+                                HStack {
+                                    Spacer()
+                                    Button("Clear History", role: .destructive) {
+                                        coordinator.clearHistory()
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                            .padding(.top, 6)
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
             }
             .background(Color(NSColor.textBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
 
@@ -118,6 +159,9 @@ struct MenuBarRootView: View {
         .sheet(isPresented: $coordinator.showingModelSetup) {
             ModelSetupView(coordinator: coordinator)
                 .frame(width: 520, height: 360)
+        }
+        .onAppear {
+            coordinator.onAppear()
         }
     }
 
@@ -149,7 +193,7 @@ struct MenuBarRootView: View {
     }
 }
 
-private struct PermissionBanner: View {
+struct PermissionBanner: View {
     let title: String
     let actionTitle: String
     let action: () -> Void

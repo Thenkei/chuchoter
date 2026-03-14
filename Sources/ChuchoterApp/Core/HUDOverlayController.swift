@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 @MainActor
-final class HUDOverlayController {
+final class HUDOverlayController: HUDPresenting {
     private let panel: NSPanel
     private let label: NSTextField
     private var dismissTask: Task<Void, Never>?

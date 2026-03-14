@@ -1,5 +1,10 @@
 import SwiftUI
 
+private enum SettingsRanges {
+    static let minimumChunkDuration = 1.0
+    static let maximumChunkDuration = 30.0
+}
+
 private enum SettingsSection: String, CaseIterable, Identifiable {
     case transcription
     case models
@@ -47,29 +52,67 @@ struct SettingsView: View {
     @State private var selection: SettingsSection? = .models
 
     var body: some View {
-        NavigationSplitView {
-            List(SettingsSection.allCases, selection: $selection) { section in
-                Label(section.title, systemImage: section.systemImage)
-                    .tag(section)
-            }
-            .navigationSplitViewColumnWidth(min: 140, ideal: 150, max: 170)
-            .listStyle(.sidebar)
-        } detail: {
+        HStack(spacing: 0) {
+            sidebar
+
+            Divider()
+
             detailView(for: selection ?? .models)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(minWidth: 720, minHeight: 520)
+        .background(Color(NSColor.windowBackgroundColor))
     }
 
-    @ViewBuilder
-    private func detailView(for section: SettingsSection) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(section.title)
-                        .font(.largeTitle.weight(.semibold))
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(SettingsSection.allCases) { section in
+                Button {
+                    selection = section
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: section.systemImage)
+                            .frame(width: 18)
 
-                    Text(section.subtitle)
-                        .foregroundStyle(.secondary)
+                        Text(section.title)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .contentShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(selection == section ? Color.accentColor.opacity(0.14) : Color.clear)
+                )
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(width: 190)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(NSColor.controlBackgroundColor))
+    }
+
+    private func detailView(for section: SettingsSection) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(section.title)
+                    .font(.largeTitle.weight(.semibold))
+
+                Text(section.subtitle)
+                    .foregroundStyle(.secondary)
+            }
+
+            Form {
+                if let banner = coordinator.activeBannerState {
+                    Section {
+                        TranscriptionBannerView(state: banner) { action in
+                            coordinator.performBannerAction(action)
+                        }
+                    }
                 }
 
                 switch section {
@@ -80,28 +123,24 @@ struct SettingsView: View {
                 case .behavior:
                     behaviorPanel
                 }
-
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
         }
+        .padding(24)
         .background(Color(NSColor.windowBackgroundColor))
     }
 
     private var transcriptionPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            settingsCard("Language") {
+        Group {
+            Section("Language") {
                 Picker("Language", selection: $settings.languageSelection) {
                     ForEach(LanguageSelection.allCases) { language in
                         Text(language.displayName).tag(language)
                     }
                 }
-                .labelsHidden()
-                .frame(maxWidth: 280, alignment: .leading)
+                .help("Choose Auto-detect to let whisper.cpp infer the language, or lock a specific language to reduce detection overhead.")
             }
 
-            settingsCard("Chunk duration") {
+            Section("Chunk duration") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("Audio context window")
@@ -110,7 +149,22 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Slider(value: $settings.chunkDurationSeconds, in: 5...30, step: 1)
+                    HStack(spacing: 12) {
+                        Text("\(Int(SettingsRanges.minimumChunkDuration)) s")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Slider(
+                            value: $settings.chunkDurationSeconds,
+                            in: SettingsRanges.minimumChunkDuration...SettingsRanges.maximumChunkDuration,
+                            step: 1
+                        )
+                        
+                        Text("\(Int(SettingsRanges.maximumChunkDuration)) s")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                        .help("Shorter chunks reduce latency. Longer chunks improve context and accuracy but delay visible output.")
 
                     Text("Longer chunks improve context but add latency before text appears.")
                         .font(.footnote)
@@ -118,7 +172,7 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard("Silence threshold") {
+            Section("Silence threshold") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("Skip quiet chunks")
@@ -128,6 +182,7 @@ struct SettingsView: View {
                     }
 
                     Slider(value: $settings.silenceThreshold, in: 0.001...0.05, step: 0.001)
+                        .help("Lower values make voice activation more sensitive. Higher values reject more background noise and silence.")
 
                     Text("Lower values make the app more eager to transcribe. Higher values reject more background noise.")
                         .font(.footnote)
@@ -138,66 +193,55 @@ struct SettingsView: View {
     }
 
     private var modelPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if let error = coordinator.lastErrorMessage {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-            }
+        Group {
+            Section("Available models") {
+                ForEach(coordinator.modelStates) { state in
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Text(state.preset.title)
+                                .font(.headline)
 
-            ForEach(coordinator.modelStates) { state in
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Text(state.preset.title)
-                            .font(.headline)
-
-                        if state.isSelected {
-                            Text("Active")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            if state.isSelected {
+                                Text("Active")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            }
                         }
-                    }
 
-                    Text("\(state.preset.subtitle) • \(state.preset.approximateSizeDescription)")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack {
-                        Text(footerText(for: state))
-                            .font(.footnote)
+                        Text("\(state.preset.subtitle) • \(state.preset.approximateSizeDescription)")
                             .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        Spacer()
-
-                        Button(buttonTitle(for: state)) {
-                            handleModelAction(for: state)
-                        }
-                        .disabled(state.action == .downloading || state.action == .selected)
-                        .fixedSize()
-                    }
-
-                    if state.isDownloading, let progress = coordinator.downloadProgress {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ProgressView(value: progress.fractionCompleted)
-                            Text(String(format: "%.1f MB / %.1f MB", progress.downloadedMegabytes, progress.totalMegabytes))
+                        HStack {
+                            Text(footerText(for: state))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            Button(buttonTitle(for: state)) {
+                                handleModelAction(for: state)
+                            }
+                            .disabled(state.action == .downloading || state.action == .selected)
+                            .fixedSize()
+                        }
+
+                        if state.isDownloading, let progress = coordinator.downloadProgress {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ProgressView(value: progress.fractionCompleted)
+                                Text(String(format: "%.1f MB / %.1f MB", progress.downloadedMegabytes, progress.totalMegabytes))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
+                    .padding(.vertical, 8)
                 }
-                .padding(16)
-                .background(
-                    state.isSelected ? Color.accentColor.opacity(0.08) : Color(NSColor.controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 16)
-                )
             }
 
-            settingsCard("Model library") {
+            Section("Model library") {
                 HStack {
                     Button("Reload Model") {
                         coordinator.reloadModel()
@@ -212,16 +256,19 @@ struct SettingsView: View {
     }
 
     private var behaviorPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            settingsCard("Paste behavior") {
+        Group {
+            Section("Paste behavior") {
                 Toggle("Auto-paste at cursor when hotkey recording stops", isOn: $settings.injectAtCursor)
             }
 
-            settingsCard("Launch behavior") {
-                Toggle("Launch at login", isOn: $settings.launchAtLogin)
+            Section("Launch behavior") {
+                Toggle("Launch at login", isOn: Binding(
+                    get: { settings.launchAtLogin },
+                    set: { coordinator.updateLaunchAtLogin($0) }
+                ))
             }
 
-            settingsCard("Hotkey") {
+            Section("Hotkey") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Current shortcut")
                         .font(.subheadline.weight(.medium))
@@ -262,17 +309,5 @@ struct SettingsView: View {
         }
 
         return state.isInstalled ? "Stored locally" : "Not downloaded yet"
-    }
-
-    private func settingsCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.headline)
-
-            content()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(NSColor.controlBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
     }
 }

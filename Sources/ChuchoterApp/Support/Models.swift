@@ -4,6 +4,49 @@ struct TranscriptRecord: Codable, Identifiable, Sendable {
     let id: UUID
     let createdAt: Date
     let text: String
+
+    var previewText: String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count <= 120 {
+            return trimmed
+        }
+
+        return String(trimmed.prefix(117)) + "..."
+    }
+}
+
+enum TranscriptionBannerAction: Equatable, Sendable {
+    case requestMicrophoneAccess
+    case openMicrophoneSettings
+    case openModelSetup
+    case retryLaunchAtLogin(Bool)
+}
+
+struct TranscriptionBannerState: Equatable, Identifiable, Sendable {
+    enum Kind: String, Sendable {
+        case microphoneDenied
+        case modelMissing
+        case launchAtLoginFailure
+        case inferenceFailure
+    }
+
+    enum Tone: Sendable {
+        case warning
+        case error
+    }
+
+    struct Action: Equatable, Sendable {
+        let title: String
+        let kind: TranscriptionBannerAction
+    }
+
+    let kind: Kind
+    let tone: Tone
+    let title: String
+    let message: String
+    let action: Action?
+
+    var id: Kind { kind }
 }
 
 struct WhisperSegmentResult: Equatable, Sendable {

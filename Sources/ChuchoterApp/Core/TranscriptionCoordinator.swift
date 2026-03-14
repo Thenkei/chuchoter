@@ -14,14 +14,16 @@ final class TranscriptionCoordinator: ObservableObject {
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "coordinator")
     private let settings: AppSettings
-    private let permissionManager: PermissionManager
+    private let permissionManager: any PermissionManaging
     private let modelDownloadClient: ModelDownloadClient
-    private let clipboardInjector = ClipboardInjector()
-    private let hudOverlayController = HUDOverlayController()
-    private let hotKeyController = GlobalHotKeyController()
+    private let historyStore: any TranscriptHistoryStore
+    private let bridgeFactory: any WhisperBridgeFactory
+    private let clipboardInjector: any ClipboardInjecting
+    private let hudOverlayController: any HUDPresenting
+    private let hotKeyController: GlobalHotKeyController
 
-    private var bridge: WhisperBridge?
-    private var capture: AudioCapture
+    private var bridge: (any WhisperTranscribing)?
+    private var capture: any AudioCapturing
     private var queuedChunks: [[Float]] = []
     private var isProcessingQueue = false
     private var sessionTranscript = ""
@@ -32,7 +34,7 @@ final class TranscriptionCoordinator: ObservableObject {
     @Published private(set) var transcript = ""
     @Published private(set) var history: [TranscriptRecord] = []
     @Published private(set) var recordingState: RecordingState = .idle
-    @Published private(set) var lastErrorMessage: String?
+    @Published private(set) var bannerState: TranscriptionBannerState?
     @Published private(set) var downloadProgress: ModelDownloadProgress?
     @Published private(set) var modelStates: [ManagedModelState] = []
     @Published private(set) var isModelReady = false
@@ -41,13 +43,25 @@ final class TranscriptionCoordinator: ObservableObject {
 
     init(
         settings: AppSettings = AppSettings(),
-        permissionManager: PermissionManager = PermissionManager(),
-        modelDownloadClient: ModelDownloadClient = ModelDownloadClient()
+        permissionManager: any PermissionManaging = PermissionManager(),
+        modelDownloadClient: ModelDownloadClient = ModelDownloadClient(),
+        historyStore: any TranscriptHistoryStore = UserDefaultsTranscriptHistoryStore(),
+        bridgeFactory: any WhisperBridgeFactory = DefaultWhisperBridgeFactory(),
+        clipboardInjector: any ClipboardInjecting = ClipboardInjector(),
+        hudOverlayController: any HUDPresenting = HUDOverlayController(),
+        hotKeyController: GlobalHotKeyController = GlobalHotKeyController(),
+        capture: (any AudioCapturing)? = nil,
+        registerHotKeyOnInit: Bool = true
     ) {
         self.settings = settings
         self.permissionManager = permissionManager
         self.modelDownloadClient = modelDownloadClient
-        self.capture = AudioCapture(
+        self.historyStore = historyStore
+        self.bridgeFactory = bridgeFactory
+        self.clipboardInjector = clipboardInjector
+        self.hudOverlayController = hudOverlayController
+        self.hotKeyController = hotKeyController
+        self.capture = capture ?? AudioCapture(
             configuration: .init(
                 durationSeconds: settings.chunkDurationSeconds,
                 silenceThreshold: settings.silenceThreshold
@@ -57,18 +71,19 @@ final class TranscriptionCoordinator: ObservableObject {
         do {
             try AppPaths.ensureDirectoriesExist()
         } catch {
-            self.lastErrorMessage = error.localizedDescription
+            self.bannerState = Self.makeInferenceFailureBanner(message: error.localizedDescription)
         }
 
         restoreHistory()
         wireAudioCapture()
-        configureHotKey()
+        if registerHotKeyOnInit {
+            configureHotKey()
+        }
         refreshModelState()
         observeWakeNotifications()
     }
 
     var appSettings: AppSettings { settings }
-    var permissions: PermissionManager { permissionManager }
 
     var isRecording: Bool {
         recordingState == .recording
@@ -86,6 +101,36 @@ final class TranscriptionCoordinator: ObservableObject {
         modelStates.contains(where: \.isInstalled)
     }
 
+    var microphoneAuthorized: Bool {
+        permissionManager.microphoneAuthorized
+    }
+
+    var microphonePermissionRequiresSettings: Bool {
+        permissionManager.microphoneStatus == .denied
+    }
+
+    var accessibilityAuthorized: Bool {
+        permissionManager.accessibilityAuthorized
+    }
+
+    var recentHistory: [TranscriptRecord] {
+        Array(history.prefix(10))
+    }
+
+    var activeBannerState: TranscriptionBannerState? {
+        if permissionManager.microphoneStatus == .denied {
+            return TranscriptionBannerState(
+                kind: .microphoneDenied,
+                tone: .warning,
+                title: "Microphone permission is denied",
+                message: "Open System Settings and re-enable microphone access for Chuchoter before recording.",
+                action: .init(title: "Open System Settings", kind: .openMicrophoneSettings)
+            )
+        }
+
+        return bannerState
+    }
+
     var canStartRecording: Bool {
         recordingState == .idle &&
             !isProcessingQueue &&
@@ -97,6 +142,7 @@ final class TranscriptionCoordinator: ObservableObject {
     func onAppear() {
         permissionManager.refresh()
         refreshModelState()
+        objectWillChange.send()
     }
 
     func prepareForLaunch() async {
@@ -109,7 +155,7 @@ final class TranscriptionCoordinator: ObservableObject {
         do {
             try AppPaths.ensureDirectoriesExist()
         } catch {
-            lastErrorMessage = error.localizedDescription
+            bannerState = Self.makeInferenceFailureBanner(message: error.localizedDescription)
         }
 
         permissionManager.refresh()
@@ -118,6 +164,7 @@ final class TranscriptionCoordinator: ObservableObject {
 
         if permissionManager.microphoneStatus == .notDetermined {
             _ = await permissionManager.requestMicrophoneAccess()
+            objectWillChange.send()
         }
 
         guard isModelReady else {
@@ -131,7 +178,7 @@ final class TranscriptionCoordinator: ObservableObject {
             _ = try await ensureBridgeLoaded()
         } catch {
             logger.error("Failed to warm the whisper bridge during launch: \(error.localizedDescription, privacy: .public)")
-            lastErrorMessage = error.localizedDescription
+            presentBanner(for: error)
         }
     }
 
@@ -142,10 +189,7 @@ final class TranscriptionCoordinator: ObservableObject {
         }
 
         guard canStartRecording else {
-            lastErrorMessage = recordingUnavailableMessage()
-            if !isModelReady {
-                showingModelSetup = true
-            }
+            presentRecordingUnavailableState()
             return
         }
 
@@ -156,19 +200,16 @@ final class TranscriptionCoordinator: ObservableObject {
 
     func startRecording() async {
         guard canStartRecording else {
-            lastErrorMessage = recordingUnavailableMessage()
-            if !isModelReady {
-                showingModelSetup = true
-            }
+            presentRecordingUnavailableState()
             return
         }
 
-        lastErrorMessage = nil
+        bannerState = nil
         sessionTranscript = ""
         capture.updateConfiguration(.init(durationSeconds: settings.chunkDurationSeconds, silenceThreshold: settings.silenceThreshold))
 
         guard await ensureMicrophoneAccess() else {
-            lastErrorMessage = "Microphone access is required before recording can start."
+            presentMicrophoneAccessBannerIfNeeded()
             return
         }
 
@@ -177,7 +218,7 @@ final class TranscriptionCoordinator: ObservableObject {
             try capture.start()
             recordingState = .recording
         } catch {
-            lastErrorMessage = error.localizedDescription
+            presentBanner(for: error)
         }
     }
 
@@ -216,6 +257,16 @@ final class TranscriptionCoordinator: ObservableObject {
         sessionTranscript = ""
     }
 
+    func clearHistory() {
+        history = []
+        historyStore.clear()
+    }
+
+    func copyHistoryRecord(_ record: TranscriptRecord) {
+        clipboardInjector.inject(record.text, autoPaste: false)
+        hudOverlayController.show(message: "Transcript copied")
+    }
+
     func refreshModelState() {
         let activeDownloadIdentifier = downloadProgress?.modelIdentifier
 
@@ -244,6 +295,46 @@ final class TranscriptionCoordinator: ObservableObject {
 
     func requestAccessibilityPrompt() {
         permissionManager.requestAccessibilityAccess()
+        objectWillChange.send()
+    }
+
+    func requestMicrophoneAccess() async {
+        _ = await permissionManager.requestMicrophoneAccess()
+        objectWillChange.send()
+    }
+
+    func openMicrophoneSettings() {
+        permissionManager.openMicrophoneSettings()
+    }
+
+    func updateLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try settings.setLaunchAtLoginEnabled(enabled)
+            bannerState = nil
+        } catch {
+            bannerState = TranscriptionBannerState(
+                kind: .launchAtLoginFailure,
+                tone: .error,
+                title: "Launch at login could not be updated",
+                message: error.localizedDescription,
+                action: .init(title: "Retry", kind: .retryLaunchAtLogin(enabled))
+            )
+        }
+    }
+
+    func performBannerAction(_ action: TranscriptionBannerAction) {
+        switch action {
+        case .requestMicrophoneAccess:
+            Task {
+                await requestMicrophoneAccess()
+            }
+        case .openMicrophoneSettings:
+            openMicrophoneSettings()
+        case .openModelSetup:
+            showingModelSetup = true
+        case let .retryLaunchAtLogin(enabled):
+            updateLaunchAtLogin(enabled)
+        }
     }
 
     func activateModel(_ preset: ModelPreset) {
@@ -254,12 +345,18 @@ final class TranscriptionCoordinator: ObservableObject {
         }
 
         guard state.isInstalled else {
-            lastErrorMessage = "\(preset.title) is not installed yet."
+            bannerState = TranscriptionBannerState(
+                kind: .modelMissing,
+                tone: .warning,
+                title: "Model is not installed",
+                message: "\(preset.title) is not installed yet.",
+                action: .init(title: "Choose Model", kind: .openModelSetup)
+            )
             showingModelSetup = true
             return
         }
 
-        lastErrorMessage = nil
+        bannerState = nil
         settings.setSelectedModelURL(state.fileURL)
         resetLoadedModel()
         refreshModelState()
@@ -267,7 +364,7 @@ final class TranscriptionCoordinator: ObservableObject {
     }
 
     func downloadAndActivateModel(_ preset: ModelPreset) {
-        lastErrorMessage = nil
+        bannerState = nil
 
         if let state = modelStates.first(where: { $0.preset == preset }), state.isInstalled {
             activateModel(preset)
@@ -289,7 +386,7 @@ final class TranscriptionCoordinator: ObservableObject {
                     self.resetLoadedModel()
                     self.refreshModelState()
                     self.showingModelSetup = false
-                    self.lastErrorMessage = nil
+                    self.bannerState = nil
                     self.logger.info("Downloaded model to \(downloadedURL.path, privacy: .public)")
                 }
             } catch {
@@ -297,7 +394,7 @@ final class TranscriptionCoordinator: ObservableObject {
                     self.downloadProgress = nil
                     self.refreshModelState()
                     self.showingModelSetup = true
-                    self.lastErrorMessage = error.localizedDescription
+                    self.presentBanner(for: error)
                 }
             }
         }
@@ -344,6 +441,12 @@ final class TranscriptionCoordinator: ObservableObject {
                 self?.enqueueChunk(chunk)
             }
         }
+
+        capture.onFailure = { [weak self] error in
+            Task { @MainActor in
+                self?.handleCaptureFailure(error)
+            }
+        }
     }
 
     private func configureHotKey() {
@@ -376,12 +479,7 @@ final class TranscriptionCoordinator: ObservableObject {
                     return
                 }
 
-                self.capture.stop()
-                do {
-                    try self.capture.start()
-                } catch {
-                    self.lastErrorMessage = error.localizedDescription
-                }
+                self.capture.requestRestart(reason: .wake)
             }
         }
     }
@@ -432,7 +530,7 @@ final class TranscriptionCoordinator: ObservableObject {
                 appendTranscript(result.text)
             } catch {
                 logger.error("Transcription failed: \(error.localizedDescription, privacy: .public)")
-                lastErrorMessage = error.localizedDescription
+                presentBanner(for: error)
             }
         }
     }
@@ -456,19 +554,14 @@ final class TranscriptionCoordinator: ObservableObject {
     }
 
     private func restoreHistory() {
-        guard let data = UserDefaults.standard.data(forKey: AppPaths.historyDefaultsKey) else {
-            return
-        }
-
-        history = (try? JSONDecoder().decode([TranscriptRecord].self, from: data)) ?? []
+        history = historyStore.load()
     }
 
     private func persistHistory() {
-        let data = try? JSONEncoder().encode(history)
-        UserDefaults.standard.set(data, forKey: AppPaths.historyDefaultsKey)
+        historyStore.save(history)
     }
 
-    private func ensureBridgeLoaded() async throws -> WhisperBridge {
+    private func ensureBridgeLoaded() async throws -> any WhisperTranscribing {
         resolveSelectedModel()
         refreshModelState()
 
@@ -490,7 +583,7 @@ final class TranscriptionCoordinator: ObservableObject {
             return bridge
         }
 
-        let bridge = try WhisperBridge(modelPath: selectedModelURL.path)
+        let bridge = try bridgeFactory.makeBridge(modelPath: selectedModelURL.path)
         self.bridge = bridge
 
         if !hasWarmedUpBridge {
@@ -506,7 +599,9 @@ final class TranscriptionCoordinator: ObservableObject {
             return true
         }
 
-        return await permissionManager.requestMicrophoneAccess()
+        let granted = await permissionManager.requestMicrophoneAccess()
+        objectWillChange.send()
+        return granted
     }
 
     private func waitForQueueAndInject() async {
@@ -519,7 +614,12 @@ final class TranscriptionCoordinator: ObservableObject {
 
     private func finalizeSessionInjectionIfNeeded(shouldInject: Bool) {
         let trimmed = sessionTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard shouldInject, !trimmed.isEmpty else {
+        guard !trimmed.isEmpty else {
+            hudOverlayController.show(message: "No speech detected")
+            return
+        }
+
+        guard shouldInject else {
             return
         }
 
@@ -538,5 +638,91 @@ final class TranscriptionCoordinator: ObservableObject {
         }
 
         return "Wait for the current transcription to finish before starting another recording."
+    }
+
+    private func presentRecordingUnavailableState() {
+        if !isModelReady {
+            showingModelSetup = true
+            bannerState = TranscriptionBannerState(
+                kind: .modelMissing,
+                tone: .warning,
+                title: "A Whisper model is required",
+                message: "Download or select a Whisper model before recording.",
+                action: .init(title: "Choose Model", kind: .openModelSetup)
+            )
+            return
+        }
+
+        bannerState = Self.makeInferenceFailureBanner(message: recordingUnavailableMessage())
+    }
+
+    private func presentBanner(for error: Error) {
+        if case WhisperBridgeError.modelNotFound = error {
+            showingModelSetup = true
+        } else if case WhisperBridgeError.noModelSelected = error {
+            showingModelSetup = true
+        }
+
+        bannerState = bannerState(for: error)
+    }
+
+    private func bannerState(for error: Error) -> TranscriptionBannerState {
+        if let whisperError = error as? WhisperBridgeError {
+            switch whisperError {
+            case .noModelSelected:
+                return TranscriptionBannerState(
+                    kind: .modelMissing,
+                    tone: .warning,
+                    title: "No Whisper model is selected",
+                    message: whisperError.localizedDescription,
+                    action: .init(title: "Choose Model", kind: .openModelSetup)
+                )
+            case .modelNotFound:
+                return TranscriptionBannerState(
+                    kind: .modelMissing,
+                    tone: .warning,
+                    title: "Selected model is unavailable",
+                    message: whisperError.localizedDescription,
+                    action: .init(title: "Choose Model", kind: .openModelSetup)
+                )
+            default:
+                return Self.makeInferenceFailureBanner(message: whisperError.localizedDescription)
+            }
+        }
+
+        return Self.makeInferenceFailureBanner(message: error.localizedDescription)
+    }
+
+    private func presentMicrophoneAccessBannerIfNeeded() {
+        if permissionManager.microphoneStatus == .denied {
+            objectWillChange.send()
+            return
+        }
+
+        bannerState = TranscriptionBannerState(
+            kind: .inferenceFailure,
+            tone: .warning,
+            title: "Microphone access is required",
+            message: "Grant microphone access before recording can start.",
+            action: .init(title: "Grant Access", kind: .requestMicrophoneAccess)
+        )
+    }
+
+    private func handleCaptureFailure(_ error: Error) {
+        queuedChunks.removeAll()
+        isProcessingQueue = false
+        sessionTranscript = ""
+        recordingState = .idle
+        presentBanner(for: error)
+    }
+
+    private static func makeInferenceFailureBanner(message: String) -> TranscriptionBannerState {
+        TranscriptionBannerState(
+            kind: .inferenceFailure,
+            tone: .error,
+            title: "Transcription failed",
+            message: message,
+            action: nil
+        )
     }
 }

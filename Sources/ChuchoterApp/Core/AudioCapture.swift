@@ -1,8 +1,9 @@
 @preconcurrency import AVFoundation
 import Foundation
 import OSLog
+import os.signpost
 
-final class AudioCapture: NSObject {
+final class AudioCapture: NSObject, AudioCapturing {
     enum AudioCaptureError: LocalizedError {
         case unavailableInputDevice
         case unsupportedInputFormat
@@ -30,6 +31,11 @@ final class AudioCapture: NSObject {
         var frameCount: Int {
             max(16_000, Int(durationSeconds * 16_000))
         }
+    }
+
+    enum RestartReason: String {
+        case configurationChange
+        case wake
     }
 
     private final class SampleAccumulator {
@@ -107,10 +113,12 @@ final class AudioCapture: NSObject {
     }
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "audio-capture")
+    private let signpostLog = OSLog(subsystem: "com.sinkneath.chuchoter", category: .pointsOfInterest)
     private let engine = AVAudioEngine()
     private let configurationQueue = DispatchQueue(label: "com.sinkneath.chuchoter.audio.configuration", qos: .userInitiated)
 
     private var converter: AVAudioConverter?
+    private var activeInputFormat: AVAudioFormat?
     private var targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private var accumulator: SampleAccumulator
     private var configuration: ChunkConfiguration
@@ -120,6 +128,7 @@ final class AudioCapture: NSObject {
     private var lastSuccessfulStartUptime = 0.0
 
     var onChunkReady: (@Sendable ([Float]) -> Void)?
+    var onFailure: (@Sendable (Error) -> Void)?
 
     init(configuration: ChunkConfiguration) {
         self.configuration = configuration
@@ -131,7 +140,7 @@ final class AudioCapture: NSObject {
         NotificationCenter.default.removeObserver(
             self,
             name: .AVAudioEngineConfigurationChange,
-            object: engine
+            object: nil
         )
     }
 
@@ -171,17 +180,24 @@ final class AudioCapture: NSObject {
         return remainingSamples
     }
 
-    private func restartForConfigurationChange() {
+    func requestRestart(reason: RestartReason) {
+        scheduleRestart(reason: reason)
+    }
+
+    private func restart(reason: RestartReason) {
         guard shouldBeRunning, !isTransitioningEngineState else {
             return
         }
 
         do {
-            logger.notice("Restarting audio engine after configuration change")
+            logger.notice("Restarting audio engine after \(reason.rawValue, privacy: .public)")
             stopEngine()
             try startEngine()
         } catch {
-            logger.error("Failed to restart audio engine after configuration change: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to restart audio engine after \(reason.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            shouldBeRunning = false
+            stopEngine()
+            onFailure?(error)
         }
     }
 
@@ -198,12 +214,7 @@ final class AudioCapture: NSObject {
             return
         }
 
-        pendingRestartWorkItem?.cancel()
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.restartForConfigurationChange()
-        }
-        pendingRestartWorkItem = workItem
-        configurationQueue.asyncAfter(deadline: .now() + .milliseconds(250), execute: workItem)
+        scheduleRestart(reason: .configurationChange)
     }
 
     private func handleInputBuffer(_ buffer: AVAudioPCMBuffer) {
@@ -246,6 +257,12 @@ final class AudioCapture: NSObject {
             return
         }
 
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.begin, log: signpostLog, name: "AudioEngineStart", signpostID: signpostID)
+        defer {
+            os_signpost(.end, log: signpostLog, name: "AudioEngineStart", signpostID: signpostID)
+        }
+
         isTransitioningEngineState = true
         defer { isTransitioningEngineState = false }
 
@@ -255,11 +272,14 @@ final class AudioCapture: NSObject {
             throw AudioCaptureError.unavailableInputDevice
         }
 
-        guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
-            throw AudioCaptureError.unsupportedInputFormat
-        }
+        if converter == nil || !matchesActiveInputFormat(inputFormat) {
+            guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+                throw AudioCaptureError.unsupportedInputFormat
+            }
 
-        self.converter = converter
+            self.converter = converter
+            self.activeInputFormat = inputFormat
+        }
         inputNode.removeTap(onBus: 0)
 
         NotificationCenter.default.removeObserver(
@@ -290,12 +310,17 @@ final class AudioCapture: NSObject {
             return
         }
 
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.begin, log: signpostLog, name: "AudioEngineStop", signpostID: signpostID)
+        defer {
+            os_signpost(.end, log: signpostLog, name: "AudioEngineStop", signpostID: signpostID)
+        }
+
         isTransitioningEngineState = true
         defer { isTransitioningEngineState = false }
 
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        converter = nil
 
         NotificationCenter.default.removeObserver(
             self,
@@ -304,6 +329,35 @@ final class AudioCapture: NSObject {
         )
 
         logger.info("Audio engine stopped")
+    }
+
+    private func scheduleRestart(reason: RestartReason) {
+        guard shouldBeRunning else {
+            return
+        }
+
+        pendingRestartWorkItem?.cancel()
+
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.event, log: signpostLog, name: "AudioEngineRestartRequested", signpostID: signpostID, "reason=%{public}s", reason.rawValue)
+
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.restart(reason: reason)
+        }
+
+        pendingRestartWorkItem = workItem
+        configurationQueue.asyncAfter(deadline: .now() + .milliseconds(250), execute: workItem)
+    }
+
+    private func matchesActiveInputFormat(_ inputFormat: AVAudioFormat) -> Bool {
+        guard let activeInputFormat else {
+            return false
+        }
+
+        return activeInputFormat.sampleRate == inputFormat.sampleRate &&
+            activeInputFormat.channelCount == inputFormat.channelCount &&
+            activeInputFormat.commonFormat == inputFormat.commonFormat &&
+            activeInputFormat.isInterleaved == inputFormat.isInterleaved
     }
 
     private func rms(_ samples: [Float]) -> Double {

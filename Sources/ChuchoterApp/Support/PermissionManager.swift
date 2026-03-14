@@ -1,9 +1,10 @@
 import ApplicationServices
 import AVFoundation
+import AppKit
 import Foundation
 
 @MainActor
-final class PermissionManager: ObservableObject {
+final class PermissionManager: ObservableObject, PermissionManaging {
     var microphoneStatus: AVAuthorizationStatus {
         AVCaptureDevice.authorizationStatus(for: .audio)
     }
@@ -34,5 +35,13 @@ final class PermissionManager: ObservableObject {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
         refresh()
+    }
+
+    func openMicrophoneSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") else {
+            return
+        }
+
+        NSWorkspace.shared.open(url)
     }
 }

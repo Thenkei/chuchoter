@@ -14,8 +14,10 @@
 		4642E94926899204AA362ED1 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */; };
 		5BEB0DBA027A16CE44FF84A9 /* PermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A917AC5317997DEB5307181 /* PermissionManager.swift */; };
 		60D088E9F5D36EDF53381075 /* TranscriptionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D74C88E148CFA4B9E00B29 /* TranscriptionCoordinator.swift */; };
+		669E49C33FA96B8313B8E604 /* TranscriptionBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805B4BF60177B2EC7FEEB08C /* TranscriptionBannerView.swift */; };
 		7F1D4BFDEBFA502E4023159F /* ChuchoterApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B263E26F77BA934B574BCB /* ChuchoterApp.swift */; };
 		85A229650617E4DB7DD472A5 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */; };
+		8935CB56E4CCCE8B34216F48 /* AppServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2362390E182300F784417C3E /* AppServices.swift */; };
 		8BF5699C3550F53BDE658198 /* whisper in Frameworks */ = {isa = PBXBuildFile; productRef = 9801D29CCBE733F31F18C12E /* whisper */; };
 		96B7D75BF68FF36EF5070A91 /* WhisperBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667DE4641898BFB15856DBC1 /* WhisperBridge.swift */; };
 		B0C23692D40E1F4371EF4A2D /* PhaseOneBootstrapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8397A0D68BC23E100C3432B /* PhaseOneBootstrapView.swift */; };
@@ -33,6 +35,7 @@
 /* Begin PBXFileReference section */
 		09190D78EB8EE366B9E07760 /* ClipboardInjector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardInjector.swift; sourceTree = "<group>"; };
 		155449405DFD7E33C6EC002E /* whisper.cpp */ = {isa = PBXFileReference; lastKnownFileType = folder; name = whisper.cpp; path = Packages/whisper.cpp; sourceTree = SOURCE_ROOT; };
+		2362390E182300F784417C3E /* AppServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppServices.swift; sourceTree = "<group>"; };
 		3E34CD1078645B8C9BD5A267 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		48E73595B10F28C59B8D83C4 /* MenuBarRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarRootView.swift; sourceTree = "<group>"; };
 		4905D7607582EBAC7E317DEE /* GlobalHotKeyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKeyController.swift; sourceTree = "<group>"; };
@@ -42,6 +45,7 @@
 		667DE4641898BFB15856DBC1 /* WhisperBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperBridge.swift; sourceTree = "<group>"; };
 		668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		805B4BF60177B2EC7FEEB08C /* TranscriptionBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionBannerView.swift; sourceTree = "<group>"; };
 		919DF51CB993ADCA9F0F4DFB /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
 		92D74C88E148CFA4B9E00B29 /* TranscriptionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionCoordinator.swift; sourceTree = "<group>"; };
 		9A917AC5317997DEB5307181 /* PermissionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionManager.swift; sourceTree = "<group>"; };
@@ -118,6 +122,7 @@
 			isa = PBXGroup;
 			children = (
 				919DF51CB993ADCA9F0F4DFB /* AppPaths.swift */,
+				2362390E182300F784417C3E /* AppServices.swift */,
 				668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */,
 				F5285BFC07EC1B8B564B58AA /* ModelDownloadClient.swift */,
 				7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */,
@@ -142,6 +147,7 @@
 				F1278F3FCDFF61B74BE828FF /* ModelSetupView.swift */,
 				C8397A0D68BC23E100C3432B /* PhaseOneBootstrapView.swift */,
 				ACEF7CBF9641FCA3BFF5D498 /* SettingsView.swift */,
+				805B4BF60177B2EC7FEEB08C /* TranscriptionBannerView.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -253,6 +259,7 @@
 			files = (
 				D1AF5C0F6D5016CC81C1CD49 /* AppDelegate.swift in Sources */,
 				17C1BE98D9F800841241549A /* AppPaths.swift in Sources */,
+				8935CB56E4CCCE8B34216F48 /* AppServices.swift in Sources */,
 				4642E94926899204AA362ED1 /* AppSettings.swift in Sources */,
 				B728D1FBFFD99C38B2A94BC0 /* AudioCapture.swift in Sources */,
 				C602DA50881AE64E65C68DE1 /* AudioFileLoader.swift in Sources */,
@@ -268,6 +275,7 @@
 				B0C23692D40E1F4371EF4A2D /* PhaseOneBootstrapView.swift in Sources */,
 				E3C78135BE99864C21DA7BD0 /* PhaseOneSmokeTestController.swift in Sources */,
 				3AEC443D0ECE2C0438636162 /* SettingsView.swift in Sources */,
+				669E49C33FA96B8313B8E604 /* TranscriptionBannerView.swift in Sources */,
 				60D088E9F5D36EDF53381075 /* TranscriptionCoordinator.swift in Sources */,
 				96B7D75BF68FF36EF5070A91 /* WhisperBridge.swift in Sources */,
 			);

@@ -4,7 +4,7 @@ import Carbon
 import Foundation
 
 @MainActor
-final class ClipboardInjector {
+final class ClipboardInjector: ClipboardInjecting {
     func inject(_ text: String, autoPaste: Bool) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
