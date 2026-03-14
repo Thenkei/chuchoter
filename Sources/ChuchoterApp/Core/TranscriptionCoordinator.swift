@@ -219,15 +219,17 @@ final class TranscriptionCoordinator: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self, self.isRecording else {
-                return
-            }
+            Task { @MainActor in
+                guard let self, self.isRecording else {
+                    return
+                }
 
-            self.capture.stop()
-            do {
-                try self.capture.start()
-            } catch {
-                self.lastErrorMessage = error.localizedDescription
+                self.capture.stop()
+                do {
+                    try self.capture.start()
+                } catch {
+                    self.lastErrorMessage = error.localizedDescription
+                }
             }
         }
     }

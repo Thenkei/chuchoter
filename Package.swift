@@ -12,7 +12,7 @@ var appDependencies: [Target.Dependency] = []
 
 if hasLocalWhisperFramework {
     dependencies.append(.package(path: whisperPackagePath))
-    appDependencies.append(.product(name: "whisper", package: "whispercpp"))
+    appDependencies.append(.product(name: "whisper", package: "whisper.cpp"))
 }
 
 let package = Package(

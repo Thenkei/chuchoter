@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "whispercpp",
+    name: "whisper.cpp",
     platforms: [
         .macOS(.v14),
     ],

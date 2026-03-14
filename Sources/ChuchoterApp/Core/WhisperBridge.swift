@@ -35,23 +35,31 @@ struct WhisperTranscriptionRequest: Sendable {
 }
 
 actor WhisperBridge {
+    #if canImport(whisper)
+    private final class ContextBox: @unchecked Sendable {
+        let pointer: OpaquePointer
+
+        init(pointer: OpaquePointer) {
+            self.pointer = pointer
+        }
+
+        deinit {
+            whisper_free(pointer)
+        }
+    }
+    #endif
+
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "whisper")
     private let modelPath: String
 
 #if canImport(whisper)
-    private var context: OpaquePointer?
+    private var contextBox: ContextBox?
 #endif
 
     init(modelPath: String) throws {
         self.modelPath = modelPath
-        try initializeContextIfNeeded()
-    }
-
-    deinit {
 #if canImport(whisper)
-        if let context {
-            whisper_free(context)
-        }
+        self.contextBox = ContextBox(pointer: try Self.makeContext(modelPath: modelPath, logger: logger))
 #endif
     }
 
@@ -67,7 +75,7 @@ actor WhisperBridge {
 
 #if canImport(whisper)
         try initializeContextIfNeeded()
-        guard let context else {
+        guard let context = contextBox?.pointer else {
             throw WhisperBridgeError.contextInitializationFailed(modelPath)
         }
 
@@ -142,10 +150,15 @@ actor WhisperBridge {
 
     private func initializeContextIfNeeded() throws {
 #if canImport(whisper)
-        guard context == nil else {
+        guard contextBox == nil else {
             return
         }
+        self.contextBox = ContextBox(pointer: try Self.makeContext(modelPath: modelPath, logger: logger))
+#endif
+    }
 
+#if canImport(whisper)
+    private nonisolated static func makeContext(modelPath: String, logger: Logger) throws -> OpaquePointer {
         guard FileManager.default.fileExists(atPath: modelPath) else {
             throw WhisperBridgeError.modelNotFound(modelPath)
         }
@@ -155,12 +168,11 @@ actor WhisperBridge {
         gpuParams.flash_attn = true
 
         if let gpuContext = whisper_init_from_file_with_params(modelPath, gpuParams) {
-            self.context = gpuContext
-            logger.info("Loaded whisper model with GPU enabled from \(self.modelPath, privacy: .public)")
-            return
+            logger.info("Loaded whisper model with GPU enabled from \(modelPath, privacy: .public)")
+            return gpuContext
         }
 
-        logger.notice("GPU initialization failed for model at \(self.modelPath, privacy: .public); retrying on CPU")
+        logger.notice("GPU initialization failed for model at \(modelPath, privacy: .public); retrying on CPU")
 
         var cpuParams = whisper_context_default_params()
         cpuParams.use_gpu = false
@@ -170,8 +182,8 @@ actor WhisperBridge {
             throw WhisperBridgeError.contextInitializationFailed(modelPath)
         }
 
-        self.context = cpuContext
-        logger.info("Loaded whisper model on CPU from \(self.modelPath, privacy: .public)")
-#endif
+        logger.info("Loaded whisper model on CPU from \(modelPath, privacy: .public)")
+        return cpuContext
     }
+#endif
 }

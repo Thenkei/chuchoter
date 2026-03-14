@@ -1,7 +1,7 @@
 import Carbon
 import Foundation
 
-final class GlobalHotKeyController {
+final class GlobalHotKeyController: @unchecked Sendable {
     private var eventHandlerRef: EventHandlerRef?
     private var hotKeyRef: EventHotKeyRef?
 
@@ -23,10 +23,10 @@ final class GlobalHotKeyController {
                     return noErr
                 }
 
-                let controller = Unmanaged<GlobalHotKeyController>.fromOpaque(userData).takeUnretainedValue()
                 let kind = GetEventKind(event)
+                let controller = Unmanaged<GlobalHotKeyController>.fromOpaque(userData).takeUnretainedValue()
 
-                Task { @MainActor in
+                DispatchQueue.main.async {
                     if kind == UInt32(kEventHotKeyPressed) {
                         controller.onPress?()
                     } else if kind == UInt32(kEventHotKeyReleased) {
@@ -36,7 +36,7 @@ final class GlobalHotKeyController {
 
                 return noErr
             },
-            UInt32(eventTypes.count),
+            eventTypes.count,
             &eventTypes,
             Unmanaged.passUnretained(self).toOpaque(),
             &eventHandlerRef
@@ -46,7 +46,7 @@ final class GlobalHotKeyController {
             return
         }
 
-        var hotKeyID = EventHotKeyID(signature: OSType(0x43485543), id: 1) // "CHUC"
+        let hotKeyID = EventHotKeyID(signature: OSType(0x43485543), id: 1) // "CHUC"
         RegisterEventHotKey(
             UInt32(kVK_Space),
             UInt32(cmdKey | shiftKey),
