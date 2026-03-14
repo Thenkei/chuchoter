@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:chuchoter}",
+            "name": "Debug Chuchoter",
+            "target": "Chuchoter",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Chuchoter"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:chuchoter}",
+            "name": "Release Chuchoter",
+            "target": "Chuchoter",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Chuchoter"
+        }
+    ]
+}
