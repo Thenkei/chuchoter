@@ -33,8 +33,13 @@ final class PermissionManager: ObservableObject, PermissionManaging {
     }
 
     func requestAccessibilityAccess() {
-        _ = CGRequestPostEventAccess()
+        let granted = CGRequestPostEventAccess()
         refresh()
+
+        guard granted || accessibilityAuthorized else {
+            openAccessibilitySettings()
+            return
+        }
     }
 
     func openMicrophoneSettings() {

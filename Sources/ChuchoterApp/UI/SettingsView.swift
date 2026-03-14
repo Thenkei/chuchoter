@@ -311,10 +311,10 @@ struct SettingsView: View {
                 )
 
                 PermissionStatusCard(
-                    title: "Accessibility",
+                    title: "Auto-paste access",
                     statusText: coordinator.accessibilityPermissionStatusDescription,
                     statusTone: coordinator.accessibilityAuthorized ? .granted : .attention,
-                    featureSummary: "Unlocks synthetic paste events for auto-paste after recording stops.",
+                    featureSummary: "Unlocks the synthetic paste event used to insert text automatically after recording stops.",
                     detail: accessibilityPermissionDetail,
                     primaryActionTitle: accessibilityPrimaryActionTitle,
                     primaryAction: accessibilityPrimaryAction,
@@ -329,8 +329,8 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Without microphone access, Chuchoter cannot capture audio and recording stays unavailable.")
                     Text(settings.injectAtCursor
-                         ? "Without Accessibility access, transcripts are still copied to the clipboard, but auto-paste at the cursor falls back to copy-only behavior."
-                         : "Accessibility is optional while auto-paste is disabled. Grant it only if you want transcripts inserted directly at the cursor.")
+                         ? "Without auto-paste access, transcripts are still copied to the clipboard, but insertion at the cursor falls back to copy-only behavior."
+                         : "Auto-paste access is optional while auto-paste is disabled. Grant it only if you want transcripts inserted directly at the cursor.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -418,18 +418,18 @@ struct SettingsView: View {
 
     private var accessibilityPermissionDetail: String {
         if coordinator.accessibilityAuthorized {
-            return "macOS currently allows Chuchoter to post the synthetic paste event used for auto-paste. This capability is managed from the Accessibility privacy pane."
+            return "macOS currently allows Chuchoter to post the paste shortcut event used for auto-paste. macOS manages this capability from the Accessibility privacy pane."
         }
 
         if settings.injectAtCursor {
-            return "Auto-paste is enabled, but macOS has not granted the event-posting access exposed in the Accessibility pane. Chuchoter will copy the transcript instead of inserting it directly."
+            return "Auto-paste is enabled, but macOS has not granted the access exposed in the Accessibility pane. Chuchoter will copy the transcript instead of inserting it directly."
         }
 
-        return "Accessibility-pane event posting access is not granted. This is optional until you enable auto-paste at the cursor."
+        return "This access is not granted. It stays optional until you enable auto-paste at the cursor."
     }
 
     private var accessibilityPrimaryActionTitle: String {
-        coordinator.accessibilityAuthorized ? "Refresh Status" : "Open Prompt"
+        coordinator.accessibilityAuthorized ? "Refresh Status" : "Open Settings"
     }
 
     private var accessibilityPrimaryAction: () -> Void {

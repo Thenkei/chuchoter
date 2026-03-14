@@ -69,8 +69,8 @@ struct MenuBarRootView: View {
 
             if coordinator.appSettings.injectAtCursor && !coordinator.accessibilityAuthorized {
                 PermissionBanner(
-                    title: "Accessibility permission is required for auto-paste",
-                    actionTitle: "Open Prompt"
+                    title: "Auto-paste access is required",
+                    actionTitle: "Open Settings"
                 ) {
                     coordinator.requestAccessibilityPrompt()
                 }
