@@ -2,11 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDisplayName</key>
-    <string>Chuchoter</string>
-    <key>LSUIElement</key>
-    <true/>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>Chuchoter needs microphone access to capture speech for local transcription.</string>
+	<key>CFBundleDisplayName</key>
+	<string>Chuchoter</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Chuchoter needs microphone access to capture speech for local transcription.</string>
 </dict>
 </plist>

@@ -1,0 +1,42 @@
+name: Chuchoter
+options:
+  minimumXcodeGenVersion: 2.38.0
+  createIntermediateGroups: true
+configs:
+  Debug: debug
+  Release: release
+packages:
+  whisper.cpp:
+    path: Packages/whisper.cpp
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    MACOSX_DEPLOYMENT_TARGET: 14.0
+    PRODUCT_BUNDLE_IDENTIFIER: com.sinkneath.chuchoter
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+targets:
+  Chuchoter:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/ChuchoterApp
+    dependencies:
+      - package: whisper.cpp
+        product: whisper
+    settings:
+      base:
+        INFOPLIST_FILE: Config/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Chuchoter.entitlements
+        PRODUCT_NAME: Chuchoter
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+          - "@loader_path/../Frameworks"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+    scheme:
+      testTargets: []

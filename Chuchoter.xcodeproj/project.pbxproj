@@ -1,0 +1,488 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		024CCB20AC2F80505E996461 /* jfk.wav in Resources */ = {isa = PBXBuildFile; fileRef = C1DFB21B8B362BD427E8FC81 /* jfk.wav */; };
+		17C1BE98D9F800841241549A /* AppPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 919DF51CB993ADCA9F0F4DFB /* AppPaths.swift */; };
+		37EFB223B5F6C3FEFAAC5FF0 /* GlobalHotKeyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4905D7607582EBAC7E317DEE /* GlobalHotKeyController.swift */; };
+		3AEC443D0ECE2C0438636162 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACEF7CBF9641FCA3BFF5D498 /* SettingsView.swift */; };
+		4642E94926899204AA362ED1 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */; };
+		5BEB0DBA027A16CE44FF84A9 /* PermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A917AC5317997DEB5307181 /* PermissionManager.swift */; };
+		60D088E9F5D36EDF53381075 /* TranscriptionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D74C88E148CFA4B9E00B29 /* TranscriptionCoordinator.swift */; };
+		7F1D4BFDEBFA502E4023159F /* ChuchoterApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B263E26F77BA934B574BCB /* ChuchoterApp.swift */; };
+		85A229650617E4DB7DD472A5 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */; };
+		8BF5699C3550F53BDE658198 /* whisper in Frameworks */ = {isa = PBXBuildFile; productRef = 9801D29CCBE733F31F18C12E /* whisper */; };
+		96B7D75BF68FF36EF5070A91 /* WhisperBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667DE4641898BFB15856DBC1 /* WhisperBridge.swift */; };
+		B0C23692D40E1F4371EF4A2D /* PhaseOneBootstrapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8397A0D68BC23E100C3432B /* PhaseOneBootstrapView.swift */; };
+		B728D1FBFFD99C38B2A94BC0 /* AudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5762E9F9BE4D3C5F8D539BAF /* AudioCapture.swift */; };
+		BCD7BA86987DF1C7CD21B75F /* ClipboardInjector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09190D78EB8EE366B9E07760 /* ClipboardInjector.swift */; };
+		C602DA50881AE64E65C68DE1 /* AudioFileLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38523C64721CF8A0F6924C5 /* AudioFileLoader.swift */; };
+		C9EDE7BEBD5A5893891C0011 /* ModelDownloadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5285BFC07EC1B8B564B58AA /* ModelDownloadClient.swift */; };
+		D1AF5C0F6D5016CC81C1CD49 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E34CD1078645B8C9BD5A267 /* AppDelegate.swift */; };
+		DB1390E9EFE07AC9219DAAB5 /* ModelSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1278F3FCDFF61B74BE828FF /* ModelSetupView.swift */; };
+		E3C78135BE99864C21DA7BD0 /* PhaseOneSmokeTestController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD76882E824085078B01B181 /* PhaseOneSmokeTestController.swift */; };
+		E4D64389301AF94F2A0B834D /* MenuBarRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48E73595B10F28C59B8D83C4 /* MenuBarRootView.swift */; };
+		FFC292B3A09701E9728B48A0 /* HUDOverlayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E364B5F40D085F90CB12F5 /* HUDOverlayController.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		09190D78EB8EE366B9E07760 /* ClipboardInjector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardInjector.swift; sourceTree = "<group>"; };
+		155449405DFD7E33C6EC002E /* whisper.cpp */ = {isa = PBXFileReference; lastKnownFileType = folder; name = whisper.cpp; path = Packages/whisper.cpp; sourceTree = SOURCE_ROOT; };
+		3E34CD1078645B8C9BD5A267 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		48E73595B10F28C59B8D83C4 /* MenuBarRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarRootView.swift; sourceTree = "<group>"; };
+		4905D7607582EBAC7E317DEE /* GlobalHotKeyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKeyController.swift; sourceTree = "<group>"; };
+		51B263E26F77BA934B574BCB /* ChuchoterApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuchoterApp.swift; sourceTree = "<group>"; };
+		5762E9F9BE4D3C5F8D539BAF /* AudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCapture.swift; sourceTree = "<group>"; };
+		604DB8C218DFE984FD0C39CD /* Chuchoter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Chuchoter.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		667DE4641898BFB15856DBC1 /* WhisperBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperBridge.swift; sourceTree = "<group>"; };
+		668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		919DF51CB993ADCA9F0F4DFB /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
+		92D74C88E148CFA4B9E00B29 /* TranscriptionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionCoordinator.swift; sourceTree = "<group>"; };
+		9A917AC5317997DEB5307181 /* PermissionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionManager.swift; sourceTree = "<group>"; };
+		ACEF7CBF9641FCA3BFF5D498 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		AD76882E824085078B01B181 /* PhaseOneSmokeTestController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhaseOneSmokeTestController.swift; sourceTree = "<group>"; };
+		B38523C64721CF8A0F6924C5 /* AudioFileLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFileLoader.swift; sourceTree = "<group>"; };
+		C1DFB21B8B362BD427E8FC81 /* jfk.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = jfk.wav; sourceTree = "<group>"; };
+		C8397A0D68BC23E100C3432B /* PhaseOneBootstrapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhaseOneBootstrapView.swift; sourceTree = "<group>"; };
+		E2E364B5F40D085F90CB12F5 /* HUDOverlayController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUDOverlayController.swift; sourceTree = "<group>"; };
+		F1278F3FCDFF61B74BE828FF /* ModelSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSetupView.swift; sourceTree = "<group>"; };
+		F5285BFC07EC1B8B564B58AA /* ModelDownloadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelDownloadClient.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		193EBAC716DE0AB1A1A8623F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8BF5699C3550F53BDE658198 /* whisper in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		16CD310F510ECEBB99F7CDB9 /* samples */ = {
+			isa = PBXGroup;
+			children = (
+				C1DFB21B8B362BD427E8FC81 /* jfk.wav */,
+			);
+			path = samples;
+			sourceTree = "<group>";
+		};
+		190295E75CF27714060AB826 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				5762E9F9BE4D3C5F8D539BAF /* AudioCapture.swift */,
+				B38523C64721CF8A0F6924C5 /* AudioFileLoader.swift */,
+				09190D78EB8EE366B9E07760 /* ClipboardInjector.swift */,
+				4905D7607582EBAC7E317DEE /* GlobalHotKeyController.swift */,
+				E2E364B5F40D085F90CB12F5 /* HUDOverlayController.swift */,
+				92D74C88E148CFA4B9E00B29 /* TranscriptionCoordinator.swift */,
+				667DE4641898BFB15856DBC1 /* WhisperBridge.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		2383DB47AB97FDF4591CC00F /* App */ = {
+			isa = PBXGroup;
+			children = (
+				3E34CD1078645B8C9BD5A267 /* AppDelegate.swift */,
+				51B263E26F77BA934B574BCB /* ChuchoterApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		32886746BB386516E0CC3510 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				C9D38944EA23883C838F4250 /* ChuchoterApp */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		3E3C02DA3DFEB78DBFCBA369 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				16CD310F510ECEBB99F7CDB9 /* samples */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		6F85413417D3EC95894C9487 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				919DF51CB993ADCA9F0F4DFB /* AppPaths.swift */,
+				668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */,
+				F5285BFC07EC1B8B564B58AA /* ModelDownloadClient.swift */,
+				7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */,
+				9A917AC5317997DEB5307181 /* PermissionManager.swift */,
+				AD76882E824085078B01B181 /* PhaseOneSmokeTestController.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		6FA8F47F2515E99632535FE9 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				155449405DFD7E33C6EC002E /* whisper.cpp */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		B95815F9BAC860845B743098 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				48E73595B10F28C59B8D83C4 /* MenuBarRootView.swift */,
+				F1278F3FCDFF61B74BE828FF /* ModelSetupView.swift */,
+				C8397A0D68BC23E100C3432B /* PhaseOneBootstrapView.swift */,
+				ACEF7CBF9641FCA3BFF5D498 /* SettingsView.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		B9C7B37FCD0153949E2A9EAE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				604DB8C218DFE984FD0C39CD /* Chuchoter.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C28EEDE230D576D0007FC5B8 = {
+			isa = PBXGroup;
+			children = (
+				6FA8F47F2515E99632535FE9 /* Packages */,
+				32886746BB386516E0CC3510 /* Sources */,
+				B9C7B37FCD0153949E2A9EAE /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C9D38944EA23883C838F4250 /* ChuchoterApp */ = {
+			isa = PBXGroup;
+			children = (
+				2383DB47AB97FDF4591CC00F /* App */,
+				190295E75CF27714060AB826 /* Core */,
+				3E3C02DA3DFEB78DBFCBA369 /* Resources */,
+				6F85413417D3EC95894C9487 /* Support */,
+				B95815F9BAC860845B743098 /* UI */,
+			);
+			path = ChuchoterApp;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0D84D2928D9F799789EED26B /* Chuchoter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C83268C468A3459B3A50F26D /* Build configuration list for PBXNativeTarget "Chuchoter" */;
+			buildPhases = (
+				1FE405BD417521E8228BC4CA /* Sources */,
+				469FDCF7C9C12547A75367F1 /* Resources */,
+				193EBAC716DE0AB1A1A8623F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Chuchoter;
+			packageProductDependencies = (
+				9801D29CCBE733F31F18C12E /* whisper */,
+			);
+			productName = Chuchoter;
+			productReference = 604DB8C218DFE984FD0C39CD /* Chuchoter.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		CA887167629D59B05E88FF91 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					0D84D2928D9F799789EED26B = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 40658BFC87CDE07C585987E4 /* Build configuration list for PBXProject "Chuchoter" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C28EEDE230D576D0007FC5B8;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				958998EAB44255C7480A1659 /* XCLocalSwiftPackageReference "Packages/whisper.cpp" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B9C7B37FCD0153949E2A9EAE /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0D84D2928D9F799789EED26B /* Chuchoter */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		469FDCF7C9C12547A75367F1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				024CCB20AC2F80505E996461 /* jfk.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1FE405BD417521E8228BC4CA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D1AF5C0F6D5016CC81C1CD49 /* AppDelegate.swift in Sources */,
+				17C1BE98D9F800841241549A /* AppPaths.swift in Sources */,
+				4642E94926899204AA362ED1 /* AppSettings.swift in Sources */,
+				B728D1FBFFD99C38B2A94BC0 /* AudioCapture.swift in Sources */,
+				C602DA50881AE64E65C68DE1 /* AudioFileLoader.swift in Sources */,
+				7F1D4BFDEBFA502E4023159F /* ChuchoterApp.swift in Sources */,
+				BCD7BA86987DF1C7CD21B75F /* ClipboardInjector.swift in Sources */,
+				37EFB223B5F6C3FEFAAC5FF0 /* GlobalHotKeyController.swift in Sources */,
+				FFC292B3A09701E9728B48A0 /* HUDOverlayController.swift in Sources */,
+				E4D64389301AF94F2A0B834D /* MenuBarRootView.swift in Sources */,
+				C9EDE7BEBD5A5893891C0011 /* ModelDownloadClient.swift in Sources */,
+				DB1390E9EFE07AC9219DAAB5 /* ModelSetupView.swift in Sources */,
+				85A229650617E4DB7DD472A5 /* Models.swift in Sources */,
+				5BEB0DBA027A16CE44FF84A9 /* PermissionManager.swift in Sources */,
+				B0C23692D40E1F4371EF4A2D /* PhaseOneBootstrapView.swift in Sources */,
+				E3C78135BE99864C21DA7BD0 /* PhaseOneSmokeTestController.swift in Sources */,
+				3AEC443D0ECE2C0438636162 /* SettingsView.swift in Sources */,
+				60D088E9F5D36EDF53381075 /* TranscriptionCoordinator.swift in Sources */,
+				96B7D75BF68FF36EF5070A91 /* WhisperBridge.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0D9BE5D3762A69A329A0FEB1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Chuchoter.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+				);
+				PRODUCT_NAME = Chuchoter;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		18399F68F3C13FCA8CE69CFA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sinkneath.chuchoter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		20C0BEC2A92C9FA31696779B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sinkneath.chuchoter;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		9021A3B1D2131D43D2E42C7C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Chuchoter.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+				);
+				PRODUCT_NAME = Chuchoter;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		40658BFC87CDE07C585987E4 /* Build configuration list for PBXProject "Chuchoter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18399F68F3C13FCA8CE69CFA /* Debug */,
+				20C0BEC2A92C9FA31696779B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C83268C468A3459B3A50F26D /* Build configuration list for PBXNativeTarget "Chuchoter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9021A3B1D2131D43D2E42C7C /* Debug */,
+				0D9BE5D3762A69A329A0FEB1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		958998EAB44255C7480A1659 /* XCLocalSwiftPackageReference "Packages/whisper.cpp" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/whisper.cpp;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9801D29CCBE733F31F18C12E /* whisper */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = whisper;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = CA887167629D59B05E88FF91 /* Project object */;
+}

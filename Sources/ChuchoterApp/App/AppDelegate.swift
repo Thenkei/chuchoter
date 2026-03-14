@@ -3,6 +3,8 @@ import Foundation
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        Task { @MainActor in
+            await PhaseOneSmokeTestController.shared.runOnLaunch()
+        }
     }
 }
