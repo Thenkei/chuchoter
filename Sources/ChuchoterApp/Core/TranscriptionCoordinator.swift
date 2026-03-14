@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import OSLog
 
@@ -114,12 +115,35 @@ final class TranscriptionCoordinator: ObservableObject {
         permissionManager.microphoneAuthorized
     }
 
+    var microphonePermissionStatus: AVAuthorizationStatus {
+        permissionManager.microphoneStatus
+    }
+
     var microphonePermissionRequiresSettings: Bool {
         permissionManager.microphoneStatus == .denied
     }
 
     var accessibilityAuthorized: Bool {
         permissionManager.accessibilityAuthorized
+    }
+
+    var microphonePermissionStatusDescription: String {
+        switch permissionManager.microphoneStatus {
+        case .authorized:
+            return "Granted"
+        case .denied:
+            return "Denied in System Settings"
+        case .restricted:
+            return "Restricted by macOS"
+        case .notDetermined:
+            return "Not requested"
+        @unknown default:
+            return "Unknown"
+        }
+    }
+
+    var accessibilityPermissionStatusDescription: String {
+        permissionManager.accessibilityAuthorized ? "Granted" : "Not granted"
     }
 
     var recentHistory: [TranscriptRecord] {
@@ -310,6 +334,15 @@ final class TranscriptionCoordinator: ObservableObject {
 
     func openMicrophoneSettings() {
         permissionManager.openMicrophoneSettings()
+    }
+
+    func openAccessibilitySettings() {
+        permissionManager.openAccessibilitySettings()
+    }
+
+    func refreshPermissions() {
+        permissionManager.refresh()
+        objectWillChange.send()
     }
 
     func updateLaunchAtLogin(_ enabled: Bool) {

@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import CoreGraphics
 import Foundation
 
 @MainActor
@@ -93,7 +94,7 @@ final class ClipboardInjector: ClipboardInjecting {
     init(
         pasteboard: any PasteboardHandling = SystemPasteboard(),
         pasteCommandPoster: any PasteCommandPosting = CGEventPasteCommandPoster(),
-        accessibilityChecker: @escaping @Sendable () -> Bool = { AXIsProcessTrusted() },
+        accessibilityChecker: @escaping @Sendable () -> Bool = { AXIsProcessTrusted() || CGPreflightPostEventAccess() },
         restoreDelay: Duration = .seconds(1)
     ) {
         self.pasteboard = pasteboard

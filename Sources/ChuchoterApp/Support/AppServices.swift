@@ -14,6 +14,7 @@ protocol PermissionManaging: AnyObject {
     func requestMicrophoneAccess() async -> Bool
     func requestAccessibilityAccess()
     func openMicrophoneSettings()
+    func openAccessibilitySettings()
 }
 
 protocol LaunchAtLoginControlling {

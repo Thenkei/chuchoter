@@ -650,6 +650,7 @@ private final class FakePermissionManager: PermissionManaging {
     }
     func requestAccessibilityAccess() {}
     func openMicrophoneSettings() {}
+    func openAccessibilitySettings() {}
 }
 
 private final class FakeAudioCapture: AudioCapturing {

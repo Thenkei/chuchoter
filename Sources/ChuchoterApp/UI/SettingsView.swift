@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 private enum SettingsRanges {
@@ -9,6 +10,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
     case transcription
     case models
     case behavior
+    case permissions
 
     var id: String { rawValue }
 
@@ -20,6 +22,8 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
             return "Models"
         case .behavior:
             return "Behavior"
+        case .permissions:
+            return "Permissions"
         }
     }
 
@@ -31,6 +35,8 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
             return "Download, switch, and reload Whisper models."
         case .behavior:
             return "System integration and launch preferences."
+        case .permissions:
+            return "Current macOS grants, update links, and unlocked features."
         }
     }
 
@@ -42,6 +48,8 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
             return "shippingbox"
         case .behavior:
             return "switch.2"
+        case .permissions:
+            return "lock.shield"
         }
     }
 }
@@ -122,11 +130,19 @@ struct SettingsView: View {
                     modelPanel
                 case .behavior:
                     behaviorPanel
+                case .permissions:
+                    permissionsPanel
                 }
             }
         }
         .padding(24)
         .background(Color(NSColor.windowBackgroundColor))
+        .onAppear {
+            coordinator.refreshPermissions()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            coordinator.refreshPermissions()
+        }
     }
 
     private var transcriptionPanel: some View {
@@ -279,6 +295,155 @@ struct SettingsView: View {
         }
     }
 
+    private var permissionsPanel: some View {
+        Group {
+            Section("Privacy access") {
+                PermissionStatusCard(
+                    title: "Microphone",
+                    statusText: coordinator.microphonePermissionStatusDescription,
+                    statusTone: microphoneStatusTone,
+                    featureSummary: "Unlocks recording, transcription, and the push-to-talk workflow.",
+                    detail: microphonePermissionDetail,
+                    primaryActionTitle: microphonePrimaryActionTitle,
+                    primaryAction: microphonePrimaryAction,
+                    secondaryActionTitle: microphoneSecondaryActionTitle,
+                    secondaryAction: microphoneSecondaryAction
+                )
+
+                PermissionStatusCard(
+                    title: "Accessibility",
+                    statusText: coordinator.accessibilityPermissionStatusDescription,
+                    statusTone: coordinator.accessibilityAuthorized ? .granted : .attention,
+                    featureSummary: "Unlocks synthetic paste events for auto-paste after recording stops.",
+                    detail: accessibilityPermissionDetail,
+                    primaryActionTitle: accessibilityPrimaryActionTitle,
+                    primaryAction: accessibilityPrimaryAction,
+                    secondaryActionTitle: "Open System Settings",
+                    secondaryAction: {
+                        coordinator.openAccessibilitySettings()
+                    }
+                )
+            }
+
+            Section("How permissions affect features") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Without microphone access, Chuchoter cannot capture audio and recording stays unavailable.")
+                    Text(settings.injectAtCursor
+                         ? "Without Accessibility access, transcripts are still copied to the clipboard, but auto-paste at the cursor falls back to copy-only behavior."
+                         : "Accessibility is optional while auto-paste is disabled. Grant it only if you want transcripts inserted directly at the cursor.")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private var microphoneStatusTone: PermissionStatusCard.StatusTone {
+        switch coordinator.microphonePermissionStatus {
+        case .authorized:
+            return .granted
+        case .notDetermined:
+            return .attention
+        case .denied, .restricted:
+            return .critical
+        @unknown default:
+            return .attention
+        }
+    }
+
+    private var microphonePermissionDetail: String {
+        switch coordinator.microphonePermissionStatus {
+        case .authorized:
+            return "macOS currently allows Chuchoter to access the microphone."
+        case .notDetermined:
+            return "Chuchoter has not requested microphone access yet. Grant it once to enable recording."
+        case .denied:
+            return "Microphone access was denied. Update it in System Settings before recording again."
+        case .restricted:
+            return "Microphone access is restricted by macOS or device policy and may not be changeable from this account."
+        @unknown default:
+            return "Microphone status could not be resolved."
+        }
+    }
+
+    private var microphonePrimaryActionTitle: String {
+        switch coordinator.microphonePermissionStatus {
+        case .notDetermined:
+            return "Grant Access"
+        case .authorized, .denied, .restricted:
+            return "Open System Settings"
+        @unknown default:
+            return "Refresh"
+        }
+    }
+
+    private var microphonePrimaryAction: () -> Void {
+        switch coordinator.microphonePermissionStatus {
+        case .notDetermined:
+            return {
+                Task {
+                    await coordinator.requestMicrophoneAccess()
+                }
+            }
+        case .authorized, .denied, .restricted:
+            return {
+                coordinator.openMicrophoneSettings()
+            }
+        @unknown default:
+            return {
+                coordinator.refreshPermissions()
+            }
+        }
+    }
+
+    private var microphoneSecondaryActionTitle: String? {
+        guard coordinator.microphonePermissionStatus == .notDetermined else {
+            return nil
+        }
+
+        return "Open System Settings"
+    }
+
+    private var microphoneSecondaryAction: (() -> Void)? {
+        guard coordinator.microphonePermissionStatus == .notDetermined else {
+            return nil
+        }
+
+        return {
+            coordinator.openMicrophoneSettings()
+        }
+    }
+
+    private var accessibilityPermissionDetail: String {
+        if coordinator.accessibilityAuthorized {
+            return "macOS currently allows Chuchoter to post the synthetic paste event used for auto-paste. This capability is managed from the Accessibility privacy pane."
+        }
+
+        if settings.injectAtCursor {
+            return "Auto-paste is enabled, but macOS has not granted the event-posting access exposed in the Accessibility pane. Chuchoter will copy the transcript instead of inserting it directly."
+        }
+
+        return "Accessibility-pane event posting access is not granted. This is optional until you enable auto-paste at the cursor."
+    }
+
+    private var accessibilityPrimaryActionTitle: String {
+        coordinator.accessibilityAuthorized ? "Refresh Status" : "Open Prompt"
+    }
+
+    private var accessibilityPrimaryAction: () -> Void {
+        if coordinator.accessibilityAuthorized {
+            return {
+                coordinator.refreshPermissions()
+            }
+        }
+
+        return {
+            coordinator.requestAccessibilityPrompt()
+        }
+    }
+
     private func buttonTitle(for state: ManagedModelState) -> String {
         switch state.action {
         case .download:
@@ -309,5 +474,86 @@ struct SettingsView: View {
         }
 
         return state.isInstalled ? "Stored locally" : "Not downloaded yet"
+    }
+}
+
+private struct PermissionStatusCard: View {
+    enum StatusTone {
+        case granted
+        case attention
+        case critical
+
+        var foregroundColor: Color {
+            switch self {
+            case .granted:
+                return .green
+            case .attention:
+                return .orange
+            case .critical:
+                return .red
+            }
+        }
+
+        var backgroundColor: Color {
+            switch self {
+            case .granted:
+                return Color.green.opacity(0.12)
+            case .attention:
+                return Color.orange.opacity(0.12)
+            case .critical:
+                return Color.red.opacity(0.10)
+            }
+        }
+    }
+
+    let title: String
+    let statusText: String
+    let statusTone: StatusTone
+    let featureSummary: String
+    let detail: String
+    let primaryActionTitle: String
+    let primaryAction: () -> Void
+    let secondaryActionTitle: String?
+    let secondaryAction: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.headline)
+
+                    Text(featureSummary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 12)
+
+                Text(statusText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(statusTone.foregroundColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(statusTone.backgroundColor, in: Capsule())
+            }
+
+            Text(detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Button(primaryActionTitle, action: primaryAction)
+                    .controlSize(.small)
+
+                if let secondaryActionTitle, let secondaryAction {
+                    Button(secondaryActionTitle, action: secondaryAction)
+                        .controlSize(.small)
+                }
+            }
+        }
+        .padding(.vertical, 8)
     }
 }

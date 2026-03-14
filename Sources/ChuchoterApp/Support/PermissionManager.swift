@@ -1,6 +1,7 @@
 import ApplicationServices
 import AVFoundation
 import AppKit
+import CoreGraphics
 import Foundation
 
 @MainActor
@@ -18,7 +19,7 @@ final class PermissionManager: ObservableObject, PermissionManaging {
 
     func refresh() {
         microphoneAuthorized = microphoneStatus == .authorized
-        accessibilityAuthorized = AXIsProcessTrusted()
+        accessibilityAuthorized = hasAccessibilityEventPostingAccess()
     }
 
     func requestMicrophoneAccess() async -> Bool {
@@ -32,8 +33,7 @@ final class PermissionManager: ObservableObject, PermissionManaging {
     }
 
     func requestAccessibilityAccess() {
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        _ = CGRequestPostEventAccess()
         refresh()
     }
 
@@ -43,5 +43,20 @@ final class PermissionManager: ObservableObject, PermissionManaging {
         }
 
         NSWorkspace.shared.open(url)
+    }
+
+    func openAccessibilitySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
+            return
+        }
+
+        NSWorkspace.shared.open(url)
+    }
+
+    private func hasAccessibilityEventPostingAccess() -> Bool {
+        // Auto-paste only needs permission to post synthetic keyboard events.
+        // macOS surfaces that under Accessibility, but the dedicated runtime check
+        // for this capability is CGPreflightPostEventAccess().
+        AXIsProcessTrusted() || CGPreflightPostEventAccess()
     }
 }
