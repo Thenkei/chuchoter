@@ -42,6 +42,29 @@ swift build
 swift run Chuchoter
 ```
 
+6. Package a shareable macOS app bundle:
+
+```bash
+./scripts/package_app.sh
+```
+
+That emits a Release `.app` bundle plus a zip in `dist/`.
+
+Distribution modes:
+
+- Default `SIGNING_MODE=adhoc` gives you a locally installable bundle and a zip you can share for manual install.
+- `SIGNING_MODE=developer-id` plus `DEVELOPER_ID_APPLICATION="Developer ID Application: ..."` signs for external distribution.
+- Add `NOTARYTOOL_PROFILE=<keychain-profile>` to notarize and staple the app before the final zip is produced.
+
+Example:
+
+```bash
+SIGNING_MODE=developer-id \
+DEVELOPER_ID_APPLICATION="Developer ID Application: Example Corp (TEAMID1234)" \
+NOTARYTOOL_PROFILE=chuchoter-notary \
+./scripts/package_app.sh
+```
+
 ## What is implemented
 
 - Vendored `whisper.cpp` dependency with a locked commit
