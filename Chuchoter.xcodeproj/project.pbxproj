@@ -13,6 +13,7 @@
 		3AEC443D0ECE2C0438636162 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACEF7CBF9641FCA3BFF5D498 /* SettingsView.swift */; };
 		41A1DFFFF9CD6890C5DDF639 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4522A13A75F5DB88E3BE6196 /* Assets.xcassets */; };
 		4642E94926899204AA362ED1 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */; };
+		4F8E8C58A1B24C1E9D6A7101 /* HotKeyDefinition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F8E8C58A1B24C1E9D6A7100 /* HotKeyDefinition.swift */; };
 		5BEB0DBA027A16CE44FF84A9 /* PermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A917AC5317997DEB5307181 /* PermissionManager.swift */; };
 		60D088E9F5D36EDF53381075 /* TranscriptionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D74C88E148CFA4B9E00B29 /* TranscriptionCoordinator.swift */; };
 		669E49C33FA96B8313B8E604 /* TranscriptionBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805B4BF60177B2EC7FEEB08C /* TranscriptionBannerView.swift */; };
@@ -45,6 +46,7 @@
 		4522A13A75F5DB88E3BE6196 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		48E73595B10F28C59B8D83C4 /* MenuBarRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarRootView.swift; sourceTree = "<group>"; };
 		4905D7607582EBAC7E317DEE /* GlobalHotKeyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKeyController.swift; sourceTree = "<group>"; };
+		4F8E8C58A1B24C1E9D6A7100 /* HotKeyDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyDefinition.swift; sourceTree = "<group>"; };
 		4A35860660F1CF17DCE7079C /* SessionHUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHUDView.swift; sourceTree = "<group>"; };
 		51B263E26F77BA934B574BCB /* ChuchoterApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuchoterApp.swift; sourceTree = "<group>"; };
 		5762E9F9BE4D3C5F8D539BAF /* AudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCapture.swift; sourceTree = "<group>"; };
@@ -135,6 +137,7 @@
 				2362390E182300F784417C3E /* AppServices.swift */,
 				668DE11BF8387C4ABFDCBFCB /* AppSettings.swift */,
 				3A182D291A44B57FA13B4B58 /* AppVisuals.swift */,
+				4F8E8C58A1B24C1E9D6A7100 /* HotKeyDefinition.swift */,
 				F5285BFC07EC1B8B564B58AA /* ModelDownloadClient.swift */,
 				7A89EC71BAF8CFBC5DF8DFCE /* Models.swift */,
 				9A917AC5317997DEB5307181 /* PermissionManager.swift */,
@@ -309,6 +312,7 @@
 				BCD7BA86987DF1C7CD21B75F /* ClipboardInjector.swift in Sources */,
 				37EFB223B5F6C3FEFAAC5FF0 /* GlobalHotKeyController.swift in Sources */,
 				FFC292B3A09701E9728B48A0 /* HUDOverlayController.swift in Sources */,
+				4F8E8C58A1B24C1E9D6A7101 /* HotKeyDefinition.swift in Sources */,
 				E4D64389301AF94F2A0B834D /* MenuBarRootView.swift in Sources */,
 				C9EDE7BEBD5A5893891C0011 /* ModelDownloadClient.swift in Sources */,
 				DB1390E9EFE07AC9219DAAB5 /* ModelSetupView.swift in Sources */,

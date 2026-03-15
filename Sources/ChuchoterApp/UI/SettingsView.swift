@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 private enum SettingsRanges {
@@ -288,7 +289,15 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Current shortcut")
                         .font(.subheadline.weight(.medium))
-                    Text("Command + Shift + Space")
+                    Text(settings.recordHotKey.displayString)
+                        .foregroundStyle(.secondary)
+
+                    HotKeyRecorderControl(hotKey: settings.recordHotKey) { hotKey in
+                        coordinator.updateRecordHotKey(hotKey)
+                    }
+
+                    Text("Press a key combination with at least one modifier. Press Escape to cancel recording a new shortcut.")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -302,7 +311,7 @@ struct SettingsView: View {
                     title: "Microphone",
                     statusText: coordinator.microphonePermissionStatusDescription,
                     statusTone: microphoneStatusTone,
-                    featureSummary: "Unlocks recording, transcription, and the push-to-talk workflow.",
+                    featureSummary: "Unlocks recording and transcription. Without it, the hold-to-record shortcut cannot start a session.",
                     detail: microphonePermissionDetail,
                     primaryActionTitle: microphonePrimaryActionTitle,
                     primaryAction: microphonePrimaryAction,
@@ -314,7 +323,7 @@ struct SettingsView: View {
                     title: "Auto-paste access",
                     statusText: coordinator.accessibilityPermissionStatusDescription,
                     statusTone: coordinator.accessibilityAuthorized ? .granted : .attention,
-                    featureSummary: "Unlocks the synthetic paste event used to insert text automatically after recording stops.",
+                    featureSummary: "Unlocks only the synthetic paste event used to insert text automatically after recording stops.",
                     detail: accessibilityPermissionDetail,
                     primaryActionTitle: accessibilityPrimaryActionTitle,
                     primaryAction: accessibilityPrimaryAction,
@@ -331,6 +340,7 @@ struct SettingsView: View {
                     Text(settings.injectAtCursor
                          ? "Without auto-paste access, transcripts are still copied to the clipboard, but insertion at the cursor falls back to copy-only behavior."
                          : "Auto-paste access is optional while auto-paste is disabled. Grant it only if you want transcripts inserted directly at the cursor.")
+                    Text("The global hotkey uses Carbon hotkey registration, so Input Monitoring is not required for the current implementation.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -418,14 +428,14 @@ struct SettingsView: View {
 
     private var accessibilityPermissionDetail: String {
         if coordinator.accessibilityAuthorized {
-            return "macOS currently allows Chuchoter to post the paste shortcut event used for auto-paste. macOS manages this capability from the Accessibility privacy pane."
+            return "macOS currently allows Chuchoter to post the paste shortcut event used for auto-paste. This permission only affects insertion at the cursor and is managed from the Accessibility privacy pane."
         }
 
         if settings.injectAtCursor {
-            return "Auto-paste is enabled, but macOS has not granted the access exposed in the Accessibility pane. Chuchoter will copy the transcript instead of inserting it directly."
+            return "Auto-paste is enabled, but macOS has not granted the access exposed in the Accessibility pane. Chuchoter will still capture audio and copy the transcript, but it will not insert text directly."
         }
 
-        return "This access is not granted. It stays optional until you enable auto-paste at the cursor."
+        return "This access is not granted. It stays optional until you enable auto-paste at the cursor, and it is not required for the global hotkey."
     }
 
     private var accessibilityPrimaryActionTitle: String {
@@ -555,5 +565,85 @@ private struct PermissionStatusCard: View {
             }
         }
         .padding(.vertical, 8)
+    }
+}
+
+private struct HotKeyRecorderControl: View {
+    let hotKey: HotKeyDefinition
+    let onCapture: (HotKeyDefinition) -> Void
+
+    @State private var isRecording = false
+    @State private var validationMessage: String?
+    @State private var eventMonitor: Any?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(isRecording ? "Press keys..." : "Record New Shortcut") {
+                if isRecording {
+                    stopRecording()
+                } else {
+                    startRecording()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+
+            Text(isRecording ? "Listening for the next key combination." : "Shortcut updates apply immediately after a valid combination is captured.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            if let validationMessage {
+                Text(validationMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+        .onDisappear {
+            stopRecording()
+        }
+    }
+
+    private func startRecording() {
+        validationMessage = nil
+        isRecording = true
+
+        guard eventMonitor == nil else {
+            return
+        }
+
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard isRecording else {
+                return event
+            }
+
+            let modifiers = HotKeyModifiers(eventFlags: event.modifierFlags)
+            if event.keyCode == UInt16(kVK_Escape), modifiers.isEmpty {
+                stopRecording()
+                return nil
+            }
+
+            guard let capturedHotKey = HotKeyDefinition(event: event) else {
+                return nil
+            }
+
+            if let validationError = capturedHotKey.validationError {
+                validationMessage = validationError
+                NSSound.beep()
+                return nil
+            }
+
+            validationMessage = nil
+            stopRecording()
+            onCapture(capturedHotKey)
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        isRecording = false
+
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+            self.eventMonitor = nil
+        }
     }
 }

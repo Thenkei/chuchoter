@@ -58,7 +58,7 @@ struct MenuBarRootView: View {
 
             if !coordinator.microphoneAuthorized && !coordinator.microphonePermissionRequiresSettings {
                 PermissionBanner(
-                    title: "Microphone permission is required",
+                    title: "Microphone permission is required for recording and transcription",
                     actionTitle: "Grant Access"
                 ) {
                     Task {
@@ -69,7 +69,7 @@ struct MenuBarRootView: View {
 
             if coordinator.appSettings.injectAtCursor && !coordinator.accessibilityAuthorized {
                 PermissionBanner(
-                    title: "Auto-paste access is required",
+                    title: "Accessibility access is only required for auto-paste at the cursor",
                     actionTitle: "Open Settings"
                 ) {
                     coordinator.requestAccessibilityPrompt()
@@ -143,15 +143,31 @@ struct MenuBarRootView: View {
             Spacer(minLength: 0)
 
             HStack {
-                Text("Hotkey: Cmd + Shift + Space")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Hotkey: \(coordinator.recordHotKeyDisplayString)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    Text("Input Monitoring is not required for the current global hotkey implementation.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 Spacer()
 
                 if coordinator.isInferencing {
                     ProgressView()
                         .controlSize(.small)
+                }
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+
+                Button("Quit Chuchoter", role: .destructive) {
+                    coordinator.requestQuit()
                 }
             }
         }
@@ -162,6 +178,17 @@ struct MenuBarRootView: View {
         }
         .onAppear {
             coordinator.onAppear()
+        }
+        .alert("Quit Chuchoter?", isPresented: $coordinator.showingQuitConfirmation) {
+            Button("Cancel", role: .cancel) {
+                coordinator.cancelQuit()
+            }
+
+            Button("Quit", role: .destructive) {
+                coordinator.confirmQuit()
+            }
+        } message: {
+            Text("A recording or transcription is still in progress. Quitting now will discard the current session.")
         }
     }
 

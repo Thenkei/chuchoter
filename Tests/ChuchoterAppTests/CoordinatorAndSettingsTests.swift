@@ -1,4 +1,5 @@
 import AVFoundation
+import Carbon
 import Foundation
 import XCTest
 @testable import ChuchoterApp
@@ -46,6 +47,30 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         let settings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
 
         XCTAssertEqual(settings.chunkDurationSeconds, 1.0)
+    }
+
+    @MainActor
+    func testAppSettingsUsesDefaultRecordHotKeyWhenUnset() throws {
+        let defaults = try makeDefaults()
+
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
+
+        XCTAssertEqual(settings.recordHotKey, .default)
+        XCTAssertEqual(settings.recordHotKey.displayString, "Command + Shift + Space")
+    }
+
+    @MainActor
+    func testAppSettingsPersistsCustomRecordHotKey() throws {
+        let defaults = try makeDefaults()
+        let settings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
+        let customHotKey = HotKeyDefinition(keyCode: UInt32(kVK_ANSI_R), modifiers: [.command, .option])
+
+        settings.setRecordHotKey(customHotKey)
+
+        let reloadedSettings = AppSettings(defaults: defaults, launchAtLoginController: FakeLaunchAtLoginController())
+
+        XCTAssertEqual(reloadedSettings.recordHotKey, customHotKey)
+        XCTAssertEqual(reloadedSettings.recordHotKey.displayString, "Command + Option + R")
     }
 
     @MainActor
@@ -281,6 +306,8 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         let capture = FakeAudioCapture()
         let clipboard = FakeClipboardInjector()
         let hud = FakeHUDPresenter()
+        let remappedHotKey = HotKeyDefinition(keyCode: UInt32(kVK_ANSI_R), modifiers: [.command, .option])
+        settings.setRecordHotKey(remappedHotKey)
         let hotKeyController = FakeHotKeyController()
         let bridge = FakeWhisperBridge(
             responses: [
@@ -306,7 +333,10 @@ final class CoordinatorAndSettingsTests: XCTestCase {
             registerHotKeyOnInit: true
         )
 
-        await coordinator.startRecording()
+        hotKeyController.onPress?()
+        try await eventually {
+            coordinator.recordingState == .recording
+        }
         capture.emitChunk([0.2, 0.3, 0.4])
         try await eventually {
             coordinator.transcript == "hotkey result" && !coordinator.isInferencing
@@ -314,6 +344,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
 
         hotKeyController.onRelease?()
 
+        XCTAssertEqual(hotKeyController.currentHotKey, remappedHotKey)
         XCTAssertEqual(clipboard.injectedTexts.count, 1)
         XCTAssertEqual(clipboard.injectedTexts.first?.text, "hotkey result")
         XCTAssertEqual(clipboard.injectedTexts.first?.autoPaste, true)
@@ -525,6 +556,86 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         XCTAssertEqual(coordinator.activeBannerState?.kind, .hotKeyRegistrationFailure)
     }
 
+    @MainActor
+    func testCoordinatorReRegistersHotKeyWhenShortcutChanges() throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let hotKeyController = FakeHotKeyController()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            hotKeyController: hotKeyController,
+            registerHotKeyOnInit: true
+        )
+        let newHotKey = HotKeyDefinition(keyCode: UInt32(kVK_ANSI_R), modifiers: [.command, .option])
+
+        coordinator.updateRecordHotKey(newHotKey)
+
+        XCTAssertEqual(settings.recordHotKey, newHotKey)
+        XCTAssertEqual(hotKeyController.registeredHotKeys, [.default, newHotKey])
+        XCTAssertEqual(hotKeyController.currentHotKey, newHotKey)
+    }
+
+    @MainActor
+    func testCoordinatorKeepsPreviousHotKeyWhenShortcutUpdateFails() throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let failingHotKey = HotKeyDefinition(keyCode: UInt32(kVK_ANSI_R), modifiers: [.command, .option])
+        let hotKeyController = FakeHotKeyController(failingHotKeys: [failingHotKey])
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            hotKeyController: hotKeyController,
+            registerHotKeyOnInit: true
+        )
+
+        coordinator.updateRecordHotKey(failingHotKey)
+
+        XCTAssertEqual(settings.recordHotKey, .default)
+        XCTAssertEqual(hotKeyController.currentHotKey, .default)
+        XCTAssertEqual(coordinator.activeBannerState?.kind, .hotKeyRegistrationFailure)
+    }
+
+    @MainActor
+    func testCoordinatorQuitsImmediatelyWhenIdle() throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let terminationSpy = TerminationSpy()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            quitHandler: { terminationSpy.terminate() }
+        )
+
+        coordinator.requestQuit()
+
+        XCTAssertEqual(terminationSpy.callCount, 1)
+        XCTAssertFalse(coordinator.showingQuitConfirmation)
+    }
+
+    @MainActor
+    func testCoordinatorRequiresConfirmationBeforeQuittingDuringRecording() async throws {
+        let settings = try makeSettingsWithInstalledModel()
+        let terminationSpy = TerminationSpy()
+        let coordinator = makeCoordinator(
+            settings: settings,
+            permissionManager: FakePermissionManager(status: .authorized),
+            quitHandler: { terminationSpy.terminate() }
+        )
+
+        await coordinator.startRecording()
+        coordinator.requestQuit()
+
+        XCTAssertTrue(coordinator.showingQuitConfirmation)
+        XCTAssertEqual(terminationSpy.callCount, 0)
+
+        coordinator.cancelQuit()
+        XCTAssertFalse(coordinator.showingQuitConfirmation)
+
+        coordinator.requestQuit()
+        coordinator.confirmQuit()
+
+        XCTAssertEqual(terminationSpy.callCount, 1)
+        XCTAssertFalse(coordinator.showingQuitConfirmation)
+    }
+
     private func makeDefaults() throws -> UserDefaults {
         let suiteName = "chuchoter.coordinator.tests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -555,6 +666,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
         clipboardInjector: FakeClipboardInjector = FakeClipboardInjector(),
         hudOverlayController: FakeHUDPresenter = FakeHUDPresenter(),
         hotKeyController: any HotKeyControlling = FakeHotKeyController(),
+        quitHandler: @escaping @MainActor () -> Void = {},
         registerHotKeyOnInit: Bool = false
     ) -> TranscriptionCoordinator {
         TranscriptionCoordinator(
@@ -566,6 +678,7 @@ final class CoordinatorAndSettingsTests: XCTestCase {
             clipboardInjector: clipboardInjector,
             hudOverlayController: hudOverlayController,
             hotKeyController: hotKeyController,
+            quitHandler: quitHandler,
             capture: capture,
             registerHotKeyOnInit: registerHotKeyOnInit
         )
@@ -671,21 +784,34 @@ private final class FakeAudioCapture: AudioCapturing {
 
 private final class FakeHotKeyController: HotKeyControlling {
     private let error: Error?
+    private let failingHotKeys: Set<HotKeyDefinition>
 
     var onPress: (@MainActor () -> Void)?
     var onRelease: (@MainActor () -> Void)?
+    private(set) var registeredHotKeys: [HotKeyDefinition] = []
+    private(set) var currentHotKey: HotKeyDefinition?
 
-    init(error: Error? = nil) {
+    init(error: Error? = nil, failingHotKeys: Set<HotKeyDefinition> = []) {
         self.error = error
+        self.failingHotKeys = failingHotKeys
     }
 
-    func registerDefaultHotKey() throws {
+    func register(hotKey: HotKeyDefinition) throws {
         if let error {
             throw error
         }
+
+        if failingHotKeys.contains(hotKey) {
+            throw TestError.hotKeyRegistrationFailed
+        }
+
+        registeredHotKeys.append(hotKey)
+        currentHotKey = hotKey
     }
 
-    func unregister() {}
+    func unregister() {
+        currentHotKey = nil
+    }
 }
 
 private actor FakeWhisperBridge: WhisperTranscribing {
@@ -719,6 +845,15 @@ private actor FakeWhisperBridge: WhisperTranscribing {
 
         let response = responses.removeFirst()
         return try response.get()
+    }
+}
+
+@MainActor
+private final class TerminationSpy {
+    private(set) var callCount = 0
+
+    func terminate() {
+        callCount += 1
     }
 }
 

@@ -93,7 +93,7 @@ protocol HotKeyControlling: AnyObject {
     var onPress: (@MainActor () -> Void)? { get set }
     var onRelease: (@MainActor () -> Void)? { get set }
 
-    func registerDefaultHotKey() throws
+    func register(hotKey: HotKeyDefinition) throws
     func unregister()
 }
 

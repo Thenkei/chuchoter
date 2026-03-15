@@ -11,6 +11,8 @@ final class AppSettings: ObservableObject {
         static let silenceThreshold = "silence_threshold"
         static let injectAtCursor = "inject_at_cursor"
         static let launchAtLogin = "launch_at_login"
+        static let recordHotKeyKeyCode = "record_hot_key_key_code"
+        static let recordHotKeyModifiers = "record_hot_key_modifiers"
     }
 
     private let logger = Logger(subsystem: "com.sinkneath.chuchoter", category: "settings")
@@ -44,6 +46,7 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(injectAtCursor, forKey: Keys.injectAtCursor) }
     }
 
+    @Published private(set) var recordHotKey: HotKeyDefinition
     @Published private(set) var launchAtLogin: Bool
 
     init(
@@ -58,6 +61,7 @@ final class AppSettings: ObservableObject {
         self.chunkDurationSeconds = defaults.object(forKey: Keys.chunkDuration) as? Double ?? 10
         self.silenceThreshold = defaults.object(forKey: Keys.silenceThreshold) as? Double ?? 0.012
         self.injectAtCursor = defaults.object(forKey: Keys.injectAtCursor) as? Bool ?? true
+        self.recordHotKey = AppSettings.loadPersistedHotKey(from: defaults)
 
         let persistedLaunchAtLogin = defaults.object(forKey: Keys.launchAtLogin) as? Bool ?? false
         let resolvedLaunchAtLogin = launchAtLoginController.isEnabled()
@@ -100,6 +104,12 @@ final class AppSettings: ObservableObject {
         selectedModelPath = url?.path
     }
 
+    func setRecordHotKey(_ hotKey: HotKeyDefinition) {
+        recordHotKey = hotKey
+        defaults.set(Int(hotKey.keyCode), forKey: Keys.recordHotKeyKeyCode)
+        defaults.set(Int(hotKey.modifiers.rawValue), forKey: Keys.recordHotKeyModifiers)
+    }
+
     func markLegacyModelSelectionMigrated() {
         legacySelectedModelIdentifier = nil
         defaults.removeObject(forKey: Keys.selectedModel)
@@ -114,5 +124,21 @@ final class AppSettings: ObservableObject {
             logger.error("Failed to update launch at login: \(error.localizedDescription, privacy: .public)")
             throw error
         }
+    }
+
+    private static func loadPersistedHotKey(from defaults: UserDefaults) -> HotKeyDefinition {
+        let keyCode = defaults.object(forKey: Keys.recordHotKeyKeyCode) as? Int
+        let modifiers = defaults.object(forKey: Keys.recordHotKeyModifiers) as? Int
+
+        guard let keyCode, let modifiers else {
+            return .default
+        }
+
+        let definition = HotKeyDefinition(
+            keyCode: UInt32(keyCode),
+            modifiers: HotKeyModifiers(rawValue: UInt8(clamping: modifiers))
+        )
+
+        return definition.isValid ? definition : .default
     }
 }

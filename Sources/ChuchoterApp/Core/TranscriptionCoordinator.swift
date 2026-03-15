@@ -22,6 +22,7 @@ final class TranscriptionCoordinator: ObservableObject {
     private let clipboardInjector: any ClipboardInjecting
     private let hudOverlayController: any HUDPresenting
     private let hotKeyController: any HotKeyControlling
+    private let quitHandler: @MainActor () -> Void
 
     private var bridge: (any WhisperTranscribing)?
     private var capture: any AudioCapturing
@@ -44,6 +45,7 @@ final class TranscriptionCoordinator: ObservableObject {
     @Published private(set) var isModelReady = false
     @Published private(set) var needsModelSetup = false
     @Published private(set) var sessionHUDState: SessionHUDState?
+    @Published var showingQuitConfirmation = false
     @Published var showingModelSetup = false
 
     init(
@@ -55,6 +57,7 @@ final class TranscriptionCoordinator: ObservableObject {
         clipboardInjector: any ClipboardInjecting = ClipboardInjector(),
         hudOverlayController: any HUDPresenting = HUDOverlayController(),
         hotKeyController: any HotKeyControlling = GlobalHotKeyController(),
+        quitHandler: @escaping @MainActor () -> Void = { NSApp.terminate(nil) },
         capture: (any AudioCapturing)? = nil,
         registerHotKeyOnInit: Bool = true
     ) {
@@ -66,6 +69,7 @@ final class TranscriptionCoordinator: ObservableObject {
         self.clipboardInjector = clipboardInjector
         self.hudOverlayController = hudOverlayController
         self.hotKeyController = hotKeyController
+        self.quitHandler = quitHandler
         self.capture = capture ?? AudioCapture(
             configuration: .init(
                 durationSeconds: settings.chunkDurationSeconds,
@@ -144,6 +148,10 @@ final class TranscriptionCoordinator: ObservableObject {
 
     var accessibilityPermissionStatusDescription: String {
         permissionManager.accessibilityAuthorized ? "Granted" : "Not granted"
+    }
+
+    var recordHotKeyDisplayString: String {
+        settings.recordHotKey.displayString
     }
 
     var recentHistory: [TranscriptRecord] {
@@ -360,6 +368,43 @@ final class TranscriptionCoordinator: ObservableObject {
         }
     }
 
+    func updateRecordHotKey(_ hotKey: HotKeyDefinition) {
+        if let validationError = hotKey.validationError {
+            bannerState = Self.makeHotKeyFailureBanner(message: validationError)
+            return
+        }
+
+        let previousHotKey = settings.recordHotKey
+
+        do {
+            try registerHotKey(hotKey)
+            settings.setRecordHotKey(hotKey)
+            bannerState = nil
+        } catch {
+            logger.error("Failed to update global hotkey: \(error.localizedDescription, privacy: .public)")
+            settings.setRecordHotKey(previousHotKey)
+            bannerState = Self.makeHotKeyFailureBanner(message: error.localizedDescription)
+        }
+    }
+
+    func requestQuit() {
+        if isRecording || isInferencing {
+            showingQuitConfirmation = true
+            return
+        }
+
+        quitHandler()
+    }
+
+    func confirmQuit() {
+        showingQuitConfirmation = false
+        quitHandler()
+    }
+
+    func cancelQuit() {
+        showingQuitConfirmation = false
+    }
+
     func performBannerAction(_ action: TranscriptionBannerAction) {
         switch action {
         case .requestMicrophoneAccess:
@@ -503,7 +548,7 @@ final class TranscriptionCoordinator: ObservableObject {
             self.stopRecording(shouldInjectResult: self.settings.injectAtCursor)
         }
 
-        try hotKeyController.registerDefaultHotKey()
+        try registerHotKey(settings.recordHotKey)
     }
 
     private func observeWakeNotifications() {
@@ -860,5 +905,9 @@ final class TranscriptionCoordinator: ObservableObject {
             message: message,
             action: nil
         )
+    }
+
+    private func registerHotKey(_ hotKey: HotKeyDefinition) throws {
+        try hotKeyController.register(hotKey: hotKey)
     }
 }
